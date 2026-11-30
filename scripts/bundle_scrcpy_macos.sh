@@ -8,7 +8,7 @@ PREFIX="scrcpy-macos-aarch64-v$VERSION"
 BASE="https://github.com/Genymobile/scrcpy/releases/download/v$VERSION"
 
 if [ "$#" -ne 2 ] || [[ "$1" != bundle && "$1" != sources ]]; then
-  echo "Usage: $0 bundle <DeskBridge.app> | sources <source archive>" >&2
+  echo "Usage: $0 bundle <DeskAcross.app> | sources <source archive>" >&2
   exit 2
 fi
 
@@ -63,7 +63,7 @@ fetch libusb-1.0.30.tar.gz https://codeload.github.com/libusb/libusb/tar.gz/refs
 fetch zlib-1.3.2.tar.gz https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz \
   bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
 
-name="DeskBridge-scrcpy-$VERSION-sources"
+name="DeskAcross-scrcpy-$VERSION-sources"
 mkdir "$WORK/$name"
 cp "$CACHE/scrcpy-$VERSION.tar.gz" "$CACHE/scrcpy-server-v$VERSION" "$CACHE/sdl-3.4.18.tar.gz" \
   "$CACHE/dav1d-1.5.4.tar.xz" "$CACHE/ffmpeg-9.0.2.tar.xz" "$CACHE/libusb-1.0.30.tar.gz" \

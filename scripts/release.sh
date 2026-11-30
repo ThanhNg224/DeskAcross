@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Builds the downloadable build/DeskBridge.zip (the asset behind the README's download link).
+# Builds the downloadable build/DeskAcross.zip (the ZIP to attach to the GitHub release).
 #
 #   scripts/release.sh                      ad-hoc signed: works, but macOS asks the user to approve the first launch
-#   DEVELOPER_ID="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=deskbridge scripts/release.sh
+#   DEVELOPER_ID="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=deskacross scripts/release.sh
 #                                           signed, notarized and stapled: opens with a double click
 #
 # One-time notarization setup (needs the paid Apple Developer Program and a "Developer ID Application" certificate):
-#   xcrun notarytool store-credentials deskbridge --apple-id <id> --team-id <TEAMID>   (asks for an app-specific password)
+#   xcrun notarytool store-credentials deskacross --apple-id <id> --team-id <TEAMID>   (asks for an app-specific password)
 #
 # Publish the app and corresponding sources together:
-# gh release upload vX.Y.Z build/DeskBridge.zip build/DeskBridge-scrcpy-sources.tar.gz
+# gh release upload vX.Y.Z build/DeskAcross.zip build/DeskAcross-scrcpy-sources.tar.gz
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$ROOT/build/release/DeskBridge.app"
-ZIP="$ROOT/build/DeskBridge.zip"
-SOURCES="$ROOT/build/DeskBridge-scrcpy-sources.tar.gz"
+APP="$ROOT/build/release/DeskAcross.app"
+ZIP="$ROOT/build/DeskAcross.zip"
+SOURCES="$ROOT/build/DeskAcross-scrcpy-sources.tar.gz"
 
-DESKBRIDGE_APP_OUTPUT="$APP" CODESIGN_IDENTITY="${DEVELOPER_ID:--}" "$ROOT/scripts/package_app.sh"
+DESKACROSS_APP_OUTPUT="$APP" CODESIGN_IDENTITY="${DEVELOPER_ID:--}" "$ROOT/scripts/package_app.sh"
 "$ROOT/scripts/bundle_scrcpy_macos.sh" sources "$SOURCES"
 
 if [ -n "${NOTARY_PROFILE:-}" ]; then

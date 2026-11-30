@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates a local self-signed code-signing identity ("DeskBridge Dev") in your login keychain.
-# Signed with it, DeskBridge.app keeps its Accessibility / Input Monitoring grants across rebuilds.
+# Signed with it, DeskAcross.app keeps its Accessibility / Input Monitoring grants across rebuilds.
 # macOS may ask once to allow codesign to use the key: choose "Always Allow".
 set -euo pipefail
 

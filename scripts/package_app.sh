@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds build/DeskBridge.app. Accessibility/Input Monitoring grants attach to the signed bundle, so sign
+# Builds build/DeskAcross.app. Accessibility/Input Monitoring grants attach to the signed bundle, so sign
 # with a stable identity: run scripts/setup_signing.sh once (creates "DeskBridge Dev"), or pass
 #   CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" scripts/package_app.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="${DESKBRIDGE_APP_OUTPUT:-$ROOT/build/DeskBridge.app}"
+APP="${DESKACROSS_APP_OUTPUT:-$ROOT/build/DeskAcross.app}"
 APP_DIR="$(dirname "$APP")"
 
 # Fail rather than silently replacing an existing developer signature with ad-hoc signing.
@@ -24,7 +24,7 @@ fi
 "$ROOT/scripts/build_server.sh"
 swift build -c release --package-path "$ROOT/mac"
 BIN_DIR="$(swift build -c release --package-path "$ROOT/mac" --show-bin-path)"
-BIN="$BIN_DIR/DeskBridge"
+BIN="$BIN_DIR/DeskAcross"
 
 # Assemble and verify away from the active app: a build or signing failure must leave it intact.
 mkdir -p "$APP_DIR"
@@ -39,10 +39,10 @@ cleanup() {
   rm -rf "$STAGE"
 }
 trap cleanup EXIT
-BUNDLE="$STAGE/DeskBridge.app"
+BUNDLE="$STAGE/DeskAcross.app"
 mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
-cp "$BIN" "$BUNDLE/Contents/MacOS/DeskBridge"
-cp "$ROOT/server/build/deskbridge-server.jar" "$ROOT/mac/Resources/AppIcon.icns" "$ROOT/mac/Resources/ThirdPartyNotices.txt" "$BUNDLE/Contents/Resources/"
+cp "$BIN" "$BUNDLE/Contents/MacOS/DeskAcross"
+cp "$ROOT/server/build/deskacross-server.jar" "$ROOT/mac/Resources/AppIcon.icns" "$ROOT/mac/Resources/ThirdPartyNotices.txt" "$BUNDLE/Contents/Resources/"
 cp -R "$ROOT"/mac/Resources/*.lproj "$BUNDLE/Contents/Resources/"
 cp -R "$BIN_DIR/ZIPFoundation_ZIPFoundation.bundle" "$BUNDLE/Contents/Resources/"
 "$ROOT/scripts/bundle_scrcpy_macos.sh" bundle "$BUNDLE"
@@ -53,11 +53,12 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleIdentifier</key><string>com.deskbridge.app</string>
-  <key>CFBundleName</key><string>DeskBridge</string>
+  <key>CFBundleIdentifier</key><string>com.deskacross.app</string>
+  <key>CFBundleName</key><string>DeskAcross</string>
+  <key>CFBundleDisplayName</key><string>DeskAcross</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>vi</string></array>
-  <key>CFBundleExecutable</key><string>DeskBridge</string>
+  <key>CFBundleExecutable</key><string>DeskAcross</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -69,14 +70,14 @@ PLIST
 
 # Explicit ad-hoc signing is used by the release script; local builds use the stable identity above.
 if [ "$IDENTITY" = "-" ]; then
-  codesign --force --sign - --identifier com.deskbridge.scrcpy "$BUNDLE/Contents/Helpers/scrcpy"
-  codesign --force --sign - --requirements '=designated => identifier "com.deskbridge.app"' "$BUNDLE"
+  codesign --force --sign - --identifier com.deskacross.scrcpy "$BUNDLE/Contents/Helpers/scrcpy"
+  codesign --force --sign - --requirements '=designated => identifier "com.deskacross.app"' "$BUNDLE"
 elif [[ "$IDENTITY" == "Developer ID Application"* ]]; then
-  codesign --force --sign "$IDENTITY" --options runtime --timestamp --identifier com.deskbridge.scrcpy \
+  codesign --force --sign "$IDENTITY" --options runtime --timestamp --identifier com.deskacross.scrcpy \
     "$BUNDLE/Contents/Helpers/scrcpy"
   codesign --force --sign "$IDENTITY" --options runtime --timestamp "$BUNDLE"
 else
-  codesign --force --sign "$IDENTITY" --identifier com.deskbridge.scrcpy "$BUNDLE/Contents/Helpers/scrcpy"
+  codesign --force --sign "$IDENTITY" --identifier com.deskacross.scrcpy "$BUNDLE/Contents/Helpers/scrcpy"
   codesign --force --sign "$IDENTITY" "$BUNDLE"
 fi
 codesign --verify --deep --strict "$BUNDLE"

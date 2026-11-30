@@ -7,9 +7,9 @@ OUT="$ROOT/server/build/test-classes"
 rm -rf "$OUT" && mkdir -p "$OUT"
 
 javac --release 11 -d "$OUT" \
-  "$ROOT"/server/src/main/java/com/deskbridge/server/protocol/*.java \
-  "$ROOT"/server/src/main/java/com/deskbridge/server/PointerState.java \
-  "$ROOT"/server/src/main/java/com/deskbridge/server/Session.java \
-  "$ROOT"/server/src/test/java/com/deskbridge/server/Tests.java
+  "$ROOT"/server/src/main/java/com/deskacross/server/protocol/*.java \
+  "$ROOT"/server/src/main/java/com/deskacross/server/PointerState.java \
+  "$ROOT"/server/src/main/java/com/deskacross/server/Session.java \
+  "$ROOT"/server/src/test/java/com/deskacross/server/Tests.java
 
-java -ea -cp "$OUT" com.deskbridge.server.Tests
+java -ea -cp "$OUT" com.deskacross.server.Tests

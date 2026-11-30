@@ -15,7 +15,7 @@ mkdir -p "$OUT"
 
 if [ "$#" -gt 0 ]; then AVDS=("$@"); else AVDS=(deskbridge-api34 deskbridge-api35 deskbridge-api36); fi
 
-spike() { ANDROID_SERIAL="$EMU" "$ROOT/scripts/run_on_device.sh" com.deskbridge.server.PointerSpike "$@" 2>&1; }
+spike() { ANDROID_SERIAL="$EMU" "$ROOT/scripts/run_on_device.sh" com.deskacross.server.PointerSpike "$@" 2>&1; }
 top() { adb -s "$EMU" shell dumpsys activity activities | grep -m1 topResumedActivity; }
 
 boot() {
@@ -78,7 +78,7 @@ check() {
 # Swift smoke tests against the emulator; prints "reason" on failure. Latency threshold relaxed for emulators.
 swift_smoke() {
     local out
-    out="$(cd "$ROOT/mac" && DESKBRIDGE_DEVICE=1 ANDROID_SERIAL="$EMU" DESKBRIDGE_MAX_P95_MS=200 \
+    out="$(cd "$ROOT/mac" && DESKACROSS_DEVICE=1 ANDROID_SERIAL="$EMU" DESKACROSS_MAX_P95_MS=200 \
         swift test --filter DeviceSmokeTests 2>&1)" && return 0
     echo "swift smoke failed: $(echo "$out" | grep -m1 -E 'error|✘|failed')"
 }

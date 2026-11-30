@@ -2,32 +2,32 @@
 import PackageDescription
 
 let package = Package(
-    name: "DeskBridge",
+    name: "DeskAcross",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "DeskBridge", targets: ["DeskBridge"]),
+        .executable(name: "DeskAcross", targets: ["DeskAcross"]),
     ],
     dependencies: [.package(url: "https://github.com/weichsel/ZIPFoundation.git", exact: "0.9.20")],
     targets: [
         .target(
-            name: "DeskBridgeCore",
+            name: "DeskAcrossCore",
             dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
-            path: "Sources/DeskBridgeCore"
+            path: "Sources/DeskAcrossCore"
         ),
         .executableTarget(
-            name: "DeskBridge",
-            dependencies: ["DeskBridgeCore"],
-            path: "Sources/DeskBridge"
+            name: "DeskAcross",
+            dependencies: ["DeskAcrossCore"],
+            path: "Sources/DeskAcross"
         ),
         .testTarget(
-            name: "DeskBridgeCoreTests",
-            dependencies: ["DeskBridgeCore"],
-            path: "Tests/DeskBridgeCoreTests"
+            name: "DeskAcrossCoreTests",
+            dependencies: ["DeskAcrossCore"],
+            path: "Tests/DeskAcrossCoreTests"
         ),
         .testTarget(
-            name: "DeskBridgeTests",
-            dependencies: ["DeskBridge"],
-            path: "Tests/DeskBridgeTests"
+            name: "DeskAcrossTests",
+            dependencies: ["DeskAcross"],
+            path: "Tests/DeskAcrossTests"
         ),
     ]
 )

@@ -1,8 +1,8 @@
-# DeskBridge System Architecture
+# DeskAcross System Architecture
 
 ## 1. Overview & Vision
 
-**DeskBridge** shares one Mac mouse and keyboard with a physical **Android** phone/tablet over a USB cable or Wi-Fi ADB (similar to DeskDock, Synergy, or Logitech Flow).
+**DeskAcross** shares one Mac mouse and keyboard with a physical **Android** phone/tablet over a USB cable or Wi-Fi ADB (similar to DeskDock, Synergy, or Logitech Flow).
 
 When the Mac cursor pushes through the configured screen edge (left, right, top or bottom), control moves to the Android device. The cursor pushing back through the same edge returns control to the Mac. Keystrokes go to whichever device currently has control.
 
@@ -10,11 +10,11 @@ When the Mac cursor pushes through the configured screen edge (left, right, top 
  +------------------------+                     +--------------------------+
  |      macOS (Host)      |                     |     Android (Target)     |
  |                        |                     |                          |
- |  CGEventTap thread     |                     |  deskbridge-server       |
+ |  CGEventTap thread     |                     |  deskacross-server       |
  |        |               |                     |  (app_process, UID 2000) |
  |  DeviceSession         |   USB/Wi-Fi adb     |        ^                 |
  |  (state machine)       |   forward           |  LocalServerSocket       |
- |        |               |                     |  "deskbridge-<random>"   |
+ |        |               |                     |  "deskacross-<random>"   |
  |  Connection (NWConn)---+--127.0.0.1:<port>---+--> abstract unix socket   |
  |                        |   (adb allocates)   |        |                 |
  +------------------------+                     |  InputInjector           |
@@ -43,10 +43,10 @@ When the Mac cursor pushes through the configured screen edge (left, right, top 
 
 ### 3.1 macOS (`mac/`, SwiftPM)
 
-**Layout.** `DeskBridgeCore` is a library (unit-testable, no UI); `DeskBridge` is the app target.
+**Layout.** `DeskAcrossCore` is a library (unit-testable, no UI); `DeskAcross` is the app target.
 
 ```
-DeskBridgeCore/
+DeskAcrossCore/
   Protocol/    Packets            wire format: encoder + incremental parser (matches the server byte for byte)
   Network/     ADBBridge, ServerLauncher, Connection (NWConnection, TCP_NODELAY)
   Input/       InputCapturer (event tap), RemoteInput (event -> packet, pure), KeyMapper, MoveCoalescer
@@ -55,7 +55,7 @@ DeskBridgeCore/
   Session/     DeviceSession (state machine + launch/connect/heartbeat), SessionEndReason, Backoff
   Discovery/   DevicePicker (which phone to use, pure)
   Config/      Settings (persisted), ServerJar
-DeskBridge/
+DeskAcross/
   AppModel (observable state, discovery loop), StatusText (user-facing text), SetupState
   Views/       MenuBarView (popover), SettingsView, SetupChecklist
   System/      Permissions, LoginItem, SettingsWindow
@@ -70,11 +70,11 @@ Pure units (everything marked "pure") have unit tests; the session itself and th
 - **Fail-safes:** release chord **Control + Esc** (the original **⌃⌥⌘⎋** also works); control returns to the Mac automatically on disconnect, server exit, or 6 s without a packet.
 - **Device lifecycle:** `DeviceWatcher` observes the ADB device list, with polling as a safety net. Ready transports are compared using a locally stored SHA-256 hash of the device-reported `ro.serialno`; missing and known placeholder identities are never matched. Only an unambiguous USB/Wi-Fi pair is grouped. A selected device remains pinned when unavailable; if its transport disappears, the other transport can take over only if it reports the same identity. A different or unverified device is never automatically selected. Device-reported serials are not cryptographic attestations and can be duplicated or changed on modified devices. Changes stop outgoing input immediately, wait for old-session teardown, and invalidate obsolete discovery and connection completions before starting the new session. Wi-Fi reconnection targets only the selected IPv4 address and port, with failure backoff of 2, 4, 8 ... 30 seconds. Explicit disconnect, cancel, and pause suppress automatic reconnection. Wireless setup has a shared 30-second deadline, commands have a 10-second cap, and cancellation only stops owned commands. Startup pushes the jar, allocates a forward, starts the server, and waits up to 8 seconds for the protocol handshake within the operation's remaining time. Forward cleanup uses a separate bounded operation so cancellation cannot skip it.
 - **UI:** a menu bar popover (status, enable switch, Settings, Quit) plus a Settings window with a live setup checklist (Accessibility, adb, phone). The header describes the actual session and transport; the dropdown retains an unavailable selection. Wireless feedback follows address discovery, preparation, ADB connection, device readiness, and control-session startup. The picker and Enabled switch remain usable during setup; Cancel and Retry provide recovery without clearing input fields on failure. The Dock icon is on by default and can be turned off. English and Vietnamese (`mac/Resources/vi.lproj`, English text is the key).
-- **Packaging:** `scripts/package_app.sh` builds `DeskBridge.app` (version from `VERSION`, jar and localizations in Resources, codesigned) because Accessibility/Input Monitoring permissions attach to a signed bundle. `scripts/setup_signing.sh` creates the stable local identity.
+- **Packaging:** `scripts/package_app.sh` builds `DeskAcross.app` (version from `VERSION`, jar and localizations in Resources, codesigned) because Accessibility/Input Monitoring permissions attach to a signed bundle. `scripts/setup_signing.sh` creates the stable local identity.
 
 ### 3.2 Android server (`server/`, plain Java, no Gradle)
-- Built with `javac --release 11` against the SDK `android.jar`, then `d8 --min-api 26`, zipped as `deskbridge-server.jar`.
-- Entry: `app_process / com.deskbridge.server.ServerMain <socketName> <token>`.
+- Built with `javac --release 11` against the SDK `android.jar`, then `d8 --min-api 26`, zipped as `deskacross-server.jar`.
+- Entry: `app_process / com.deskacross.server.ServerMain <socketName> <token>`.
 - Pure-Java, unit-tested logic: `ProtocolDecoder`, `PointerState` (position, clamping, edge exit).
 - Android-bound: `InputInjector`, `CursorOverlay` (arrow drawn into a `SurfaceControl` layer, shown on `ENTER`, hidden on exit), `DisplayHelper` (`DisplayManagerGlobal`/`DisplayInfo` logical size + rotation), `ServerMain`.
 - Display size is re-read on every `ENTER`, so rotation between visits is handled.
@@ -113,9 +113,9 @@ Rules:
 
 The server runs as shell UID with the power to inject arbitrary input, so access to its socket is access to the phone.
 
-- **ADB transport boundary:** the DeskBridge server listens on an Android *abstract unix socket*, never its own TCP port. However, **Switch to Wi-Fi** runs `adb tcpip 5555`, exposing the phone's ADB daemon over the network. Legacy ADB TCP/IP does not encrypt the session's input or clipboard traffic; use a trusted network. Paired Android Wireless Debugging uses TLS, but pairing must be performed outside DeskBridge. See [AOSP's ADB Wi-Fi architecture](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md).
-- **Automatic Wi-Fi preparation:** opt-in only. When a selected, identified USB phone has no matching Wi-Fi transport, DeskBridge prepares one without changing the selected transport. An existing TCP listener is reused without stopping USB. Enabling legacy TCP may briefly restart the phone's `adbd`; when a restart is needed, preparation waits until control is local and cleans up the session first. A non-disruptive preflight cannot authorize a later restart if the listener disappears in the meantime. Attempts are bounded and do not restart the shared host ADB server. A manual Wi-Fi disconnect suppresses automatic preparation for that phone until the user explicitly enables it again or reconnects. Turning the preference off does not turn off a listener already running on the phone.
-- **Unguessable endpoint:** the socket name is `deskbridge-<8 random hex>`, chosen per session by the Mac and passed as an argument.
+- **ADB transport boundary:** the DeskAcross server listens on an Android *abstract unix socket*, never its own TCP port. However, **Switch to Wi-Fi** runs `adb tcpip 5555`, exposing the phone's ADB daemon over the network. Legacy ADB TCP/IP does not encrypt the session's input or clipboard traffic; use a trusted network. Paired Android Wireless Debugging uses TLS, but pairing must be performed outside DeskAcross. See [AOSP's ADB Wi-Fi architecture](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md).
+- **Automatic Wi-Fi preparation:** opt-in only. When a selected, identified USB phone has no matching Wi-Fi transport, DeskAcross prepares one without changing the selected transport. An existing TCP listener is reused without stopping USB. Enabling legacy TCP may briefly restart the phone's `adbd`; when a restart is needed, preparation waits until control is local and cleans up the session first. A non-disruptive preflight cannot authorize a later restart if the listener disappears in the meantime. Attempts are bounded and do not restart the shared host ADB server. A manual Wi-Fi disconnect suppresses automatic preparation for that phone until the user explicitly enables it again or reconnects. Turning the preference off does not turn off a listener already running on the phone.
+- **Unguessable endpoint:** the socket name is `deskacross-<8 random hex>`, chosen per session by the Mac and passed as an argument.
 - **Token:** a 32-hex-char random token (generated per session by the Mac, passed as an argument) must be the first thing sent (`HELLO`); compared in constant time. This also stops other local processes on the Mac that find the forwarded port.
 - **Short life:** the server exits if nobody connects within 15 s and ends with the session.
 - **Disconnect scope:** Disconnect Wi-Fi calls `adb disconnect <serial>`. It disconnects this Mac's transport; it does not disable the phone's network debugging listener. Turn off network debugging on the phone when finished.

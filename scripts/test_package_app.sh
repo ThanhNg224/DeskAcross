@@ -4,19 +4,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TEST_ROOT"' EXIT
-mkdir -p "$TEST_ROOT/scripts" "$TEST_ROOT/mac/Resources/en.lproj" "$TEST_ROOT/server/build" "$TEST_ROOT/build/DeskBridge.app" "$TEST_ROOT/bin"
+mkdir -p "$TEST_ROOT/scripts" "$TEST_ROOT/mac/Resources/en.lproj" "$TEST_ROOT/server/build" "$TEST_ROOT/build/DeskAcross.app" "$TEST_ROOT/bin"
 cp "$ROOT/scripts/package_app.sh" "$TEST_ROOT/scripts/package_app.sh"
-printf old > "$TEST_ROOT/build/DeskBridge.app/sentinel"
+printf old > "$TEST_ROOT/build/DeskAcross.app/sentinel"
 printf 1.0 > "$TEST_ROOT/VERSION"
 printf icon > "$TEST_ROOT/mac/Resources/AppIcon.icns"
 printf license > "$TEST_ROOT/mac/Resources/ThirdPartyNotices.txt"
 printf strings > "$TEST_ROOT/mac/Resources/en.lproj/Localizable.strings"
-printf executable > "$TEST_ROOT/bin/DeskBridge"
+printf executable > "$TEST_ROOT/bin/DeskAcross"
 mkdir -p "$TEST_ROOT/bin/ZIPFoundation_ZIPFoundation.bundle/Contents/Resources"
 printf privacy > "$TEST_ROOT/bin/ZIPFoundation_ZIPFoundation.bundle/Contents/Resources/PrivacyInfo.xcprivacy"
 cat > "$TEST_ROOT/scripts/build_server.sh" <<'STUB'
 #!/usr/bin/env bash
-printf jar > "$(dirname "$0")/../server/build/deskbridge-server.jar"
+printf jar > "$(dirname "$0")/../server/build/deskacross-server.jar"
 STUB
 cat > "$TEST_ROOT/scripts/bundle_scrcpy_macos.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -52,32 +52,35 @@ unset CODESIGN_IDENTITY
 for TEST_IDENTITIES in none multiple; do
   export TEST_IDENTITIES
   if "$TEST_ROOT/scripts/package_app.sh" >/dev/null 2>&1; then echo "Unexpected signing identity acceptance" >&2; exit 1; fi
-  [ "$(<"$TEST_ROOT/build/DeskBridge.app/sentinel")" = old ]
+  [ "$(<"$TEST_ROOT/build/DeskAcross.app/sentinel")" = old ]
 done
 export TEST_IDENTITIES=one TEST_SIGN_FAIL=1
 if "$TEST_ROOT/scripts/package_app.sh" >/dev/null 2>&1; then echo "Unexpected signing success" >&2; exit 1; fi
-[ "$(<"$TEST_ROOT/build/DeskBridge.app/sentinel")" = old ]
+[ "$(<"$TEST_ROOT/build/DeskAcross.app/sentinel")" = old ]
 unset TEST_SIGN_FAIL
 if TEST_SCRCPY_FAIL=1 "$TEST_ROOT/scripts/package_app.sh" >/dev/null 2>&1; then
   echo "Unexpected install with a failed scrcpy bundle" >&2
   exit 1
 fi
-[ "$(<"$TEST_ROOT/build/DeskBridge.app/sentinel")" = old ]
+[ "$(<"$TEST_ROOT/build/DeskAcross.app/sentinel")" = old ]
 "$TEST_ROOT/scripts/package_app.sh" >/dev/null
 grep -q -- '--force --sign 111' "$TEST_ROOT/codesign.log"
 sed -n '1p' "$TEST_ROOT/codesign.log" | grep -q '/Contents/Helpers/scrcpy$'
-sed -n '2p' "$TEST_ROOT/codesign.log" | grep -q '/DeskBridge.app$'
+sed -n '2p' "$TEST_ROOT/codesign.log" | grep -q '/DeskAcross.app$'
 grep -q -- '--verify --deep --strict' "$TEST_ROOT/codesign.log"
-[ -f "$TEST_ROOT/build/DeskBridge.app/Contents/MacOS/DeskBridge" ]
-[ -f "$TEST_ROOT/build/DeskBridge.app/Contents/Helpers/scrcpy" ]
-[ -f "$TEST_ROOT/build/DeskBridge.app/Contents/Resources/scrcpy/scrcpy-server" ]
-[ -f "$TEST_ROOT/build/DeskBridge.app/Contents/Resources/scrcpy/Licenses/scrcpy.txt" ]
-[ ! -e "$TEST_ROOT/build/DeskBridge.app/Contents/Helpers/adb" ]
-[ -f "$TEST_ROOT/build/DeskBridge.app/Contents/Resources/ThirdPartyNotices.txt" ]
-[ -f "$TEST_ROOT/build/DeskBridge.app/Contents/Resources/ZIPFoundation_ZIPFoundation.bundle/Contents/Resources/PrivacyInfo.xcprivacy" ]
-[ ! -e "$TEST_ROOT/build/DeskBridge.app/sentinel" ]
-DESKBRIDGE_APP_OUTPUT="$TEST_ROOT/build/release/DeskBridge.app" CODESIGN_IDENTITY=- "$TEST_ROOT/scripts/package_app.sh" >/dev/null
-[ -f "$TEST_ROOT/build/release/DeskBridge.app/Contents/MacOS/DeskBridge" ]
-[ -f "$TEST_ROOT/build/DeskBridge.app/Contents/MacOS/DeskBridge" ]
+PLIST="$TEST_ROOT/build/DeskAcross.app/Contents/Info.plist"
+[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$PLIST")" = DeskAcross ]
+[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$PLIST")" = com.deskacross.app ]
+[ -f "$TEST_ROOT/build/DeskAcross.app/Contents/MacOS/DeskAcross" ]
+[ -f "$TEST_ROOT/build/DeskAcross.app/Contents/Helpers/scrcpy" ]
+[ -f "$TEST_ROOT/build/DeskAcross.app/Contents/Resources/scrcpy/scrcpy-server" ]
+[ -f "$TEST_ROOT/build/DeskAcross.app/Contents/Resources/scrcpy/Licenses/scrcpy.txt" ]
+[ ! -e "$TEST_ROOT/build/DeskAcross.app/Contents/Helpers/adb" ]
+[ -f "$TEST_ROOT/build/DeskAcross.app/Contents/Resources/ThirdPartyNotices.txt" ]
+[ -f "$TEST_ROOT/build/DeskAcross.app/Contents/Resources/ZIPFoundation_ZIPFoundation.bundle/Contents/Resources/PrivacyInfo.xcprivacy" ]
+[ ! -e "$TEST_ROOT/build/DeskAcross.app/sentinel" ]
+DESKACROSS_APP_OUTPUT="$TEST_ROOT/build/release/DeskAcross.app" CODESIGN_IDENTITY=- "$TEST_ROOT/scripts/package_app.sh" >/dev/null
+[ -f "$TEST_ROOT/build/release/DeskAcross.app/Contents/MacOS/DeskAcross" ]
+[ -f "$TEST_ROOT/build/DeskAcross.app/Contents/MacOS/DeskAcross" ]
 grep -q -- '--force --sign - ' "$TEST_ROOT/codesign.log"
 echo "OK package signing and rollback"
