@@ -1162,7 +1162,7 @@ struct AppModelTests {
     }
 
     @Test func manualUpdateCheckReportsNewVersionWithoutOpeningIt() async throws {
-        let expected = try #require(URL(string: "https://github.com/ThanhNg224/DeskBridge/releases/tag/v1.2.0"))
+        let expected = try #require(URL(string: "https://github.com/ThanhNg224/DeskAcross/releases/tag/v1.2.0"))
         let f = ModelFixture(update: { _ in expected })
         defer { f.close() }
         f.model.checkForUpdates()

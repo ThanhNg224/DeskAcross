@@ -10,9 +10,9 @@ Push the pointer off the edge of the screen and it appears on the phone. Push it
 </p>
 
 <p align="center">
-<a href="https://github.com/ThanhNg224/DeskBridge/releases/latest"><b>Download for Mac</b></a>
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/latest/download/DeskAcross.zip"><b>Download for Mac</b></a>
  ·
-<a href="https://github.com/ThanhNg224/DeskBridge/releases">All releases</a>
+<a href="https://github.com/ThanhNg224/DeskAcross/releases">All releases</a>
 </p>
 
 ---
@@ -23,12 +23,12 @@ You'll need an Apple Silicon Mac running macOS 14 or later, an Android phone or 
 
 ### 1. Install DeskAcross on your Mac
 
-**ZIP.** Open the [latest macOS release](https://github.com/ThanhNg224/DeskBridge/releases/latest) and download the app ZIP from its assets. Double-click the ZIP, then drag the app into **Applications**. Releases before the rename use `DeskBridge.zip` and `DeskBridge.app`.
+**ZIP.** Download [DeskAcross.zip](https://github.com/ThanhNg224/DeskAcross/releases/latest/download/DeskAcross.zip). Double-click the ZIP, then drag the app into **Applications**. Releases before the rename use `DeskBridge.zip` and `DeskBridge.app`.
 
-**Homebrew.** If you already use Homebrew, this command installs the app and the Android tools it uses to connect to your phone. Releases before the rename appear as **DeskBridge**.
+**Homebrew.** If you already use Homebrew, this command installs the app and the Android tools it uses to connect to your phone. If you installed DeskBridge through Homebrew, see the [upgrade instructions](https://github.com/ThanhNg224/homebrew-deskacross#upgrading-from-deskbridge).
 
 ```sh
-brew install --cask thanhng224/deskbridge/deskbridge
+brew install --cask thanhng224/deskacross/deskacross
 ```
 
 Open the app from **Applications**. If macOS says it can't verify the developer, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** for the app. [Apple's first-launch instructions](https://support.apple.com/en-us/102445) show where to find this button.
@@ -125,7 +125,7 @@ If you've already set up wireless debugging on your phone, open **Manual Wi-Fi**
 
 ## For developers
 
-The `main` branch is the macOS release line. The independent Windows 11 x64 app is developed on the [`windows` branch](https://github.com/ThanhNg224/DeskBridge/tree/windows). See the [Windows setup and acceptance guide](https://github.com/ThanhNg224/DeskBridge/blob/windows/windows/README.md).
+The `main` branch is the macOS release line. The independent Windows 11 x64 app is developed on the [`windows` branch](https://github.com/ThanhNg224/DeskAcross/tree/windows). See the [Windows setup and acceptance guide](https://github.com/ThanhNg224/DeskAcross/blob/windows/windows/README.md).
 
 DeskAcross is a Swift 6 menu bar app (`mac/`) plus a plain-Java server (`server/`) that the Mac starts on the phone through `adb shell app_process`. No APK, no Gradle, no Kotlin. Mouse and keyboard travel over an adb-forwarded abstract socket with a small binary protocol; the server injects them through Android's `InputManager` and draws its own pointer.
 
@@ -171,7 +171,7 @@ With a paid Apple Developer account, the script also signs, notarizes and staple
 DEVELOPER_ID="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=deskacross scripts/release.sh
 ```
 
-When publishing the first DeskAcross release, update the [Homebrew tap](https://github.com/ThanhNg224/homebrew-deskbridge) and test installation using the new ZIP name, app bundle, version and SHA-256. Update the install command here when the tap and cask change.
+After publishing the ZIP, update the version and SHA-256 in the [Homebrew cask](https://github.com/ThanhNg224/homebrew-deskacross/blob/main/Casks/deskacross.rb).
 
 (The one-time `notarytool store-credentials` step is described at the top of the script.)
 

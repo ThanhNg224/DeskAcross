@@ -32,7 +32,7 @@ public enum ReleaseChecker {
             return (release.tag_name, value)
         }.max { $0.1.lexicographicallyPrecedes($1.1) }
         guard let tag = newer?.0 else { return nil }
-        return URL(string: "https://github.com/ThanhNg224/DeskBridge/releases/tag/\(tag)")
+        return URL(string: "https://github.com/ThanhNg224/DeskAcross/releases/tag/\(tag)")
     }
 
     static func response(data: Data, statusCode: Int, currentVersion: String) throws -> URL? {
@@ -45,7 +45,7 @@ public enum ReleaseChecker {
 
     public static func check(currentVersion: String) async throws -> URL? {
         var request =
-            URLRequest(url: URL(string: "https://api.github.com/repos/ThanhNg224/DeskBridge/releases?per_page=100")!)
+            URLRequest(url: URL(string: "https://api.github.com/repos/ThanhNg224/DeskAcross/releases?per_page=100")!)
         request.timeoutInterval = 15
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (bytes, response) = try await URLSession.shared.bytes(for: request)

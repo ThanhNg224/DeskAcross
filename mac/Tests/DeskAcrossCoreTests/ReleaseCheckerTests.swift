@@ -13,7 +13,7 @@ struct ReleaseCheckerTests {
          {"tag_name":"v2.0.0/../../other","draft":false,"prerelease":false}]
         """
         let result = try ReleaseChecker.newerRelease(data: Data(json.utf8), currentVersion: "1.8.0")
-        #expect(result?.absoluteString == "https://github.com/ThanhNg224/DeskBridge/releases/tag/v1.10.0")
+        #expect(result?.absoluteString == "https://github.com/ThanhNg224/DeskAcross/releases/tag/v1.10.0")
         #expect(try ReleaseChecker.newerRelease(data: Data(json.utf8), currentVersion: "1.10.0") == nil)
     }
 
@@ -38,6 +38,6 @@ struct ReleaseCheckerTests {
     func liveCheckReturnsAProjectRelease() async throws {
         let url = try await ReleaseChecker.check(currentVersion: "0.0.0")
         #expect(url?.host == "github.com")
-        #expect(url?.path.hasPrefix("/ThanhNg224/DeskBridge/releases/tag/v") == true)
+        #expect(url?.path.hasPrefix("/ThanhNg224/DeskAcross/releases/tag/v") == true)
     }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0 (2026-11-30)
+
+- DeskBridge is now **DeskAcross**. Download `DeskAcross.zip` or install with `brew install --cask thanhng224/deskacross/deskacross`.
+- If you are upgrading, quit DeskBridge before opening DeskAcross. Grant Accessibility again and set up your Android connection. DeskAcross starts with fresh settings.
+
 ## 1.5.1 (2026-11-25)
 
 - Choose System, Light, or Dark in **General → Appearance**. DeskBridge remembers the choice.
