@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DeskAcross.Core/DeskAcross.Core.csproj" />
+    <Project Path="src/DeskAcross.Windows/DeskAcross.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DeskAcross.Core.Tests/DeskAcross.Core.Tests.csproj" />
+    <Project Path="tests/DeskAcross.Windows.Tests/DeskAcross.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

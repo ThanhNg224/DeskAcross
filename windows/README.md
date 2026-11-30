@@ -1,4 +1,4 @@
-# DeskBridge for Windows (experimental)
+# DeskAcross for Windows (experimental)
 
 Independent Windows 11 x64 host, built with C#/.NET 10 and WPF. The macOS ARM64 application remains in `mac/`. Both hosts speak the same protocol to the Java server in `server/`.
 
@@ -7,17 +7,23 @@ Independent Windows 11 x64 host, built with C#/.NET 10 and WPF. The macOS ARM64 
 ## Run a packaged build
 
 1. Use Windows 11 x64 and an Android 13+ phone with USB debugging enabled.
-2. Install Android SDK Platform Tools or use DeskBridge Settings to open Google's download page and select the Windows ZIP. DeskBridge checks the extracted tools before using them. No JDK, Android SDK or .NET installation is required to run the self-contained package.
+2. Install Android SDK Platform Tools or use DeskAcross Settings to open Google's download page and select the Windows ZIP. DeskAcross checks the extracted tools before using them. No JDK, Android SDK or .NET installation is required to run the self-contained package.
 3. Choose your distribution:
-   - **Installer (`DeskBridge-Setup-x64.exe`)**: Recommended for end users. Installs per-user without requiring administrator privileges, creates Start Menu/Desktop shortcuts, and registers an uninstaller in Windows Settings.
-   - **Portable (`DeskBridge-windows-x64.zip`)**: Extract the whole ZIP into a writable folder. Keep `deskbridge-server.jar` beside `DeskBridge.Windows.exe` and run the executable directly.
+   - **Installer (`DeskAcross-Setup-x64.exe`)**: Recommended for end users. Installs per-user without requiring administrator privileges, creates Start Menu/Desktop shortcuts, and registers an uninstaller in Windows Settings.
+   - **Portable (`DeskAcross-windows-x64.zip`)**: Extract the whole ZIP into a writable folder. Keep `deskacross-server.jar` beside `DeskAcross.Windows.exe` and run the executable directly.
    The build is unsigned at this stage; Windows SmartScreen warnings need to be acknowledged during preview testing. Do not disable Windows security globally.
-4. Authorize the PC on the phone, select the device and enable DeskBridge. If exactly one phone is ready, it is selected automatically. Changes in Settings take effect with **Apply & reconnect**.
+4. Authorize the PC on the phone, select the device and enable DeskAcross. If exactly one phone is ready, it is selected automatically. Changes in Settings take effect with **Apply & reconnect**.
 5. Push through the selected screen edge. Press **Ctrl+Alt+Shift+Esc** to return control immediately. Closing the Settings window leaves the app in the tray; choose **Quit** to stop it.
 
-Run as a normal user. UAC, sign-in/lock screens and other secure desktops are not remote-control targets. DeskBridge returns control locally when it detects that boundary.
+Run as a normal user. UAC, sign-in/lock screens and other secure desktops are not remote-control targets. DeskAcross returns control locally when it detects that boundary.
 
-Changing the selected device stops the previous session before starting the new one. If that device disappears, DeskBridge keeps the selection and waits for it; it does not switch to another phone. **Disconnect** pauses automatic reconnect until you choose a device, connect explicitly or apply settings. ADB commands have an 8-second deadline; cancelling one waits up to 5 seconds for its local process to exit.
+Changing the selected device stops the previous session before starting the new one. If that device disappears, DeskAcross keeps the selection and waits for it; it does not switch to another phone. **Disconnect** pauses automatic reconnect until you choose a device, connect explicitly or apply settings. ADB commands have an 8-second deadline; cancelling one waits up to 5 seconds for its local process to exit.
+
+### Upgrade from DeskBridge
+
+Quit DeskBridge from the tray before installing DeskAcross. Use the existing installation directory if Setup offers it. A successful in-place upgrade replaces the old launcher and shortcuts. DeskAcross starts with new settings and uses `%LOCALAPPDATA%\DeskAcross`; DeskBridge settings remain in the old directory. Set up your connection and startup preferences again in DeskAcross.
+
+To replace a portable copy, turn off **Start with Windows** in DeskBridge and quit it before starting DeskAcross from a new folder.
 
 ### Android keyboard shortcuts
 
@@ -40,7 +46,7 @@ The phone's Android version and manufacturer determine how brightness, notificat
 
 ### Updates
 
-Use **Check for updates** in Settings to look for a newer stable Windows release and open its download page. DeskBridge does not download or install updates automatically.
+Use **Check for updates** in Settings to look for a newer stable Windows release and open its download page. DeskAcross does not download or install updates automatically.
 
 ### Text input and clipboard
 
@@ -52,9 +58,9 @@ Clipboard sharing is text only and happens at visit boundaries. It can be disabl
 
 ### Wi-Fi
 
-Enable **Automatically prepare Wi-Fi** to prepare a second connection for an authorized USB phone. DeskBridge keeps the selected transport and reuses a connected, paired Wireless Debugging transport or an existing TCP listener when available. Otherwise it enables legacy ADB TCP/IP, which is not encrypted; use a trusted network. Enabling TCP can briefly restart Android debugging and interrupt the USB session. DeskBridge tries a limited number of times and does not restart the shared host ADB server.
+Enable **Automatically prepare Wi-Fi** to prepare a second connection for an authorized USB phone. DeskAcross keeps the selected transport and reuses a connected, paired Wireless Debugging transport or an existing TCP listener when available. Otherwise it enables legacy ADB TCP/IP, which is not encrypted; use a trusted network. Enabling TCP can briefly restart Android debugging and interrupt the USB session. DeskAcross tries a limited number of times and does not restart the shared host ADB server.
 
-For paired Wireless Debugging, perform pairing outside DeskBridge, then enter the phone's IPv4 address and **connection** port if it does not connect automatically. The pairing port can differ. Disconnect Wi-Fi removes only the selected ADB endpoint; neither disconnecting nor turning off automatic preparation disables a network listener already running on the phone. If preparation fails, **Retry Wi-Fi** tries again; **Restart ADB** asks before interrupting other applications that use the shared server.
+For paired Wireless Debugging, perform pairing outside DeskAcross, then enter the phone's IPv4 address and **connection** port if it does not connect automatically. The pairing port can differ. Disconnect Wi-Fi removes only the selected ADB endpoint; neither disconnecting nor turning off automatic preparation disables a network listener already running on the phone. If preparation fails, **Retry Wi-Fi** tries again; **Restart ADB** asks before interrupting other applications that use the shared server.
 
 ## Development from macOS
 
@@ -64,12 +70,12 @@ Install the .NET SDK pinned in `global.json` (10.0.401), alongside the existing 
 scripts/test_server.sh
 scripts/build_server.sh
 cd windows
-dotnet restore DeskBridge.slnx --locked-mode
-dotnet test tests/DeskBridge.Core.Tests -c Release --no-restore
-dotnet build DeskBridge.slnx -c Release --no-restore --warnaserror
+dotnet restore DeskAcross.slnx --locked-mode
+dotnet test tests/DeskAcross.Core.Tests -c Release --no-restore
+dotnet build DeskAcross.slnx -c Release --no-restore --warnaserror
 ```
 
-The core tests run on macOS. The Windows tests reference WPF and **run only on Windows**; cross-building them checks compilation, not native behavior. Local app runs can use `DESKBRIDGE_SERVER_JAR` to select a built server JAR. There is no simulated WPF runtime on Mac.
+The core tests run on macOS. The Windows tests reference WPF and **run only on Windows**; cross-building them checks compilation, not native behavior. Local app runs can use `DESKACROSS_SERVER_JAR` to select a built server JAR. There is no simulated WPF runtime on Mac.
 
 ## Windows checks and package
 
@@ -77,21 +83,21 @@ In PowerShell, from `windows/`:
 
 ```powershell
 ./scripts/check.ps1
-./scripts/package.ps1 -ServerJar ../server/build/deskbridge-server.jar
+./scripts/package.ps1 -ServerJar ../server/build/deskacross-server.jar
 ```
 
-The server JAR is built on macOS/Linux. Windows CI downloads the artifact produced by its Ubuntu job at the same commit, runs automated tests, then packages both `build/DeskBridge-windows-x64.zip` (portable) and `build/DeskBridge-Setup-x64.exe` (Inno Setup installer). There is no CI device test. The package includes `VERSION`, `SOURCE_COMMIT` and the server SHA-256 alongside the self-contained ReadyToRun app. CI artifacts are test builds, not GitHub releases.
+The server JAR is built on macOS/Linux. Windows CI downloads the artifact produced by its Ubuntu job at the same commit, runs automated tests, then packages both `build/DeskAcross-windows-x64.zip` (portable) and `build/DeskAcross-Setup-x64.exe` (Inno Setup installer). There is no CI device test. The package includes `VERSION`, `SOURCE_COMMIT` and the server SHA-256 alongside the self-contained ReadyToRun app. CI artifacts are test builds, not GitHub releases.
 
 ```powershell
 # Exports OS, process architecture, ADB/device and physical-display information.
-./build/package/DeskBridge.Windows.exe --diagnostics "$PWD/build/diagnostics.json"
+./build/package/DeskAcross.Windows.exe --diagnostics "$PWD/build/diagnostics.json"
 
 # Opt-in: opens a real Android session and moves the phone pointer; no click/key/clipboard change.
-$env:DESKBRIDGE_DEVICE = '1'
+$env:DESKACROSS_DEVICE = '1'
 ./scripts/device-smoke.ps1 -Serial 'YOUR_ADB_SERIAL'
 ```
 
-Device smoke checks handshake, enter/move/leave and a local heartbeat interval. It does not measure end-to-end latency or validate hooks/IME/clipboard. Session logs are in `%LOCALAPPDATA%\DeskBridge\session.log`, settings in `settings.json`. Logs contain operation names, timestamps and exception types, not input, clipboard text or session tokens. Diagnostic reports contain device identifiers and should be reviewed before sharing.
+Device smoke checks handshake, enter/move/leave and a local heartbeat interval. It does not measure end-to-end latency or validate hooks/IME/clipboard. Session logs are in `%LOCALAPPDATA%\DeskAcross\session.log`, settings in `settings.json`. Logs contain operation names, timestamps and exception types, not input, clipboard text or session tokens. Diagnostic reports contain device identifiers and should be reviewed before sharing.
 
 ## Progress and GitHub tracking
 
@@ -99,14 +105,14 @@ The repository keeps permanent platform branches: `main` is the source of truth 
 
 | Milestone | Progress | GitHub tracking |
 | --- | --- | --- |
-| [P1: Foundation](https://github.com/ThanhNg224/DeskBridge/milestone/1) | Foundation and package pipeline verified by successful Windows CI. | Issues #1–#3 |
-| [P2: Implementation & Automated Tests](https://github.com/ThanhNg224/DeskBridge/milestone/2) | Automated checks pass: 43 core tests, 26 Windows adapter/composer tests, 32 Java server tests; Windows Release build has 0 warnings/errors and the self-contained x64 package was produced. | Issues #4–#10 |
-| [P3: Windows Acceptance](https://github.com/ThanhNg224/DeskBridge/milestone/3) | Actual Windows and Android acceptance is pending. | Issues #11–#14; label: `blocked:windows-device` |
+| [P1: Foundation](https://github.com/ThanhNg224/DeskAcross/milestone/1) | Foundation and package pipeline verified by successful Windows CI. | Issues #1–#3 |
+| [P2: Implementation & Automated Tests](https://github.com/ThanhNg224/DeskAcross/milestone/2) | Automated checks pass: 43 core tests, 26 Windows adapter/composer tests, 32 Java server tests; Windows Release build has 0 warnings/errors and the self-contained x64 package was produced. | Issues #4–#10 |
+| [P3: Windows Acceptance](https://github.com/ThanhNg224/DeskAcross/milestone/3) | Actual Windows and Android acceptance is pending. | Issues #11–#14; label: `blocked:windows-device` |
 
-Remote evidence: [successful CI run](https://github.com/ThanhNg224/DeskBridge/actions/runs/38875077284) for source [`a20a9081809971013deff97bd818b81f345c3f29`](https://github.com/ThanhNg224/DeskBridge/commit/a20a9081809971013deff97bd818b81f345c3f29), with the [Windows x64 ZIP artifact](https://github.com/ThanhNg224/DeskBridge/actions/runs/38875077284/artifacts/12035440464). See the [acceptance record](../docs/WINDOWS_ACCEPTANCE.md) for the verified job details and outstanding physical checks.
+Remote evidence: [successful CI run](https://github.com/ThanhNg224/DeskAcross/actions/runs/38875077284) for source [`a20a9081809971013deff97bd818b81f345c3f29`](https://github.com/ThanhNg224/DeskAcross/commit/a20a9081809971013deff97bd818b81f345c3f29), with the [Windows x64 ZIP artifact](https://github.com/ThanhNg224/DeskAcross/actions/runs/38875077284/artifacts/12035440464). See the [acceptance record](../docs/WINDOWS_ACCEPTANCE.md) for the verified job details and outstanding physical checks.
 
 Use the GitHub labels `platform:windows`, `platform:macos`, `area:shared` and `blocked:windows-device` to identify platform, shared-area and device-blocked work.
 
 ## Release boundary
 
-Windows has its own `VERSION` and eventual `windows-v0.1.0-alpha.N` prerelease tags. The Mac version/tag/`DeskBridge.zip` remain unchanged. Packaging does not publish, create tags or upload a release. Release publication requires a separate request. See [the acceptance record](../docs/WINDOWS_ACCEPTANCE.md) for evidence and outstanding checks.
+Windows has its own `VERSION` and eventual `windows-v0.1.0-alpha.N` prerelease tags. The Mac version, tags and release assets are managed on `main`. Packaging does not publish, create tags or upload a release. Release publication requires a separate request. See [the acceptance record](../docs/WINDOWS_ACCEPTANCE.md) for evidence and outstanding checks.

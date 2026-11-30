@@ -9,9 +9,9 @@ Push-Location $root
 try {
     $out = Join-Path $root 'build/package'
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-    dotnet publish src/DeskBridge.Windows/DeskBridge.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:PublishSingleFile=false -p:PublishReadyToRun=true -p:RestoreLockedMode=true -o $out
+    dotnet publish src/DeskAcross.Windows/DeskAcross.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:PublishSingleFile=false -p:PublishReadyToRun=true -p:RestoreLockedMode=true -o $out
     if ($LASTEXITCODE) { throw 'Publish failed.' }
-    Copy-Item $ServerJar (Join-Path $out 'deskbridge-server.jar')
+    Copy-Item $ServerJar (Join-Path $out 'deskacross-server.jar')
     Copy-Item VERSION (Join-Path $out 'VERSION')
     Copy-Item README.md (Join-Path $out 'README.md')
     $source = git rev-parse HEAD
@@ -19,7 +19,7 @@ try {
     Set-Content -Path (Join-Path $out 'SOURCE_COMMIT') -Value $source
     Get-FileHash $ServerJar -Algorithm SHA256 | Select-Object Hash | ConvertTo-Json | Set-Content (Join-Path $out 'SERVER_SHA256.json')
 
-    $zip = Join-Path $root 'build/DeskBridge-windows-x64.zip'
+    $zip = Join-Path $root 'build/DeskAcross-windows-x64.zip'
     if (Test-Path $zip) { Remove-Item $zip }
     Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip
     Write-Output "Created portable ZIP: $zip"
@@ -38,13 +38,13 @@ try {
     }
 
     $version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
-    $issFile = Join-Path $root 'installer/DeskBridge.iss'
+    $issFile = Join-Path $root 'installer/DeskAcross.iss'
 
     if ($iscc) {
         Write-Output "Building installer with Inno Setup ($iscc)..."
         & $iscc "/DMyAppVersion=$version" "/DSourceDir=$out" "/DOutputDir=$(Join-Path $root 'build')" $issFile
         if ($LASTEXITCODE) { throw 'Inno Setup compilation failed.' }
-        $setupExe = Join-Path $root 'build/DeskBridge-Setup-x64.exe'
+        $setupExe = Join-Path $root 'build/DeskAcross-Setup-x64.exe'
         if (-not (Test-Path $setupExe)) { throw 'Installer output file not found.' }
         Write-Output "Created installer: $setupExe"
     } elseif ($RequireInstaller) {

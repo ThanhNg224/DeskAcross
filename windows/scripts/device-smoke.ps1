@@ -1,8 +1,8 @@
 param([Parameter(Mandatory = $true)][string]$Serial,
-      [string]$App = "$PSScriptRoot/../build/package/DeskBridge.Windows.exe",
+      [string]$App = "$PSScriptRoot/../build/package/DeskAcross.Windows.exe",
       [string]$Report = "$PSScriptRoot/../build/device-smoke.json")
 $ErrorActionPreference = 'Stop'
-if ($env:DESKBRIDGE_DEVICE -ne '1') { throw 'Set DESKBRIDGE_DEVICE=1 to opt in. The smoke test moves the phone pointer.' }
+if ($env:DESKACROSS_DEVICE -ne '1') { throw 'Set DESKACROSS_DEVICE=1 to opt in. The smoke test moves the phone pointer.' }
 $appPath = (Resolve-Path $App).Path
 $reportPath = [IO.Path]::GetFullPath($Report)
 # A report is created only on success; discard any previous result before the run.

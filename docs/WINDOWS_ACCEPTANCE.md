@@ -18,7 +18,7 @@ Local verification on macOS: 55 core tests passed, locked restore succeeded, and
 
 ## Remote CI evidence
 
-Successful [GitHub Actions run](https://github.com/ThanhNg224/DeskBridge/actions/runs/38875077284) on 2026-10-16, source [`a20a9081809971013deff97bd818b81f345c3f29`](https://github.com/ThanhNg224/DeskBridge/commit/a20a9081809971013deff97bd818b81f345c3f29), on the permanent `windows` branch. The [uploaded artifact](https://github.com/ThanhNg224/DeskBridge/actions/runs/38875077284/artifacts/12035440464) is `DeskBridge-windows-x64-a20a9081809971013deff97bd818b81f345c3f29` and contains the ZIP.
+Successful [GitHub Actions run](https://github.com/ThanhNg224/DeskAcross/actions/runs/38875077284) on 2026-10-16, source [`a20a9081809971013deff97bd818b81f345c3f29`](https://github.com/ThanhNg224/DeskAcross/commit/a20a9081809971013deff97bd818b81f345c3f29), on the permanent `windows` branch. The [uploaded artifact](https://github.com/ThanhNg224/DeskAcross/actions/runs/38875077284/artifacts/12035440464) is `DeskBridge-windows-x64-a20a9081809971013deff97bd818b81f345c3f29` and contains the ZIP.
 
 | CI job | Result |
 | --- | --- |
@@ -62,7 +62,8 @@ Fill this table for the exact artifact under test. Do not replace pending values
 
 Record PASS/FAIL, evidence and defect issue for each unchecked row. Use a normal user account, a physical Android 13+ phone, two monitors and a trusted Wi-Fi network.
 
-- [ ] Extract the complete ZIP, launch without .NET/admin, and repeat from a path containing spaces and Vietnamese characters.
+- [ ] Extract the complete DeskAcross ZIP, launch without .NET/admin, and repeat from a path containing spaces and Vietnamese characters.
+- [ ] Install DeskBridge with its optional shortcuts and enable startup from the app. Upgrade in place to DeskAcross. Verify its new shortcuts, the absence of legacy launchers and startup entries, and that the old settings file is still present. Repeat with a fresh install.
 - [ ] Missing ADB, custom adb.exe, unauthorized/offline devices, no device, multiple devices and saved preferred device produce correct setup states.
 - [ ] USB connect; switch to Wi-Fi; unplug USB; manual paired connection; network loss/reconnect; disconnect only the selected endpoint.
 - [ ] Select A→B and A→B→A while connecting and while remote. Only the final selected phone receives input; an offline selection does not fall back to another phone. Reconnect the selected phone, cancel a pending Wi-Fi operation with a newer selection, and confirm manual disconnect stays disconnected. Include paired mDNS endpoints.
@@ -103,4 +104,4 @@ Each defect needs source/artifact, environment, reproducible steps, expected/act
 - [ ] Candidate metadata uses `windows-v0.1.0-alpha.N`, prerelease status and Windows-specific asset name; Mac latest/release assets are untouched.
 - [ ] Publication separately requested. No release is created by checks or packaging scripts.
 
-The [Windows P3 milestone](https://github.com/ThanhNg224/DeskBridge/milestone/3) stays open until these gates have evidence.
+The [Windows P3 milestone](https://github.com/ThanhNg224/DeskAcross/milestone/3) stays open until these gates have evidence.

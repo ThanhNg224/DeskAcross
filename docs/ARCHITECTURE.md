@@ -1,10 +1,10 @@
-# DeskBridge System Architecture
+# DeskAcross System Architecture
 
 ## 1. Overview & Vision
 
 The permanent `main` branch is the source of truth for the completed macOS ARM64 host. The permanent `windows` branch develops an independent Windows 11 x64 host in `windows/`, using .NET 10/WPF and Win32 adapters. It reuses the Java server and protocol v1 without sharing host runtime code. Automated Windows tests and packaging have passed CI; interactive Windows/Android acceptance remains pending. See [the Windows guide](../windows/README.md) and [acceptance record](WINDOWS_ACCEPTANCE.md). The macOS subsystem notes below are inherited reference material; original “Mac” directions in the protocol table apply to either host. Shared server/protocol fixes must be selectively ported and verified on each branch; the whole Windows branch is not merged into `main`.
 
-**DeskBridge** shares one Mac mouse and keyboard with a physical **Android** phone/tablet over a USB cable or Wi-Fi ADB (similar to DeskDock, Synergy, or Logitech Flow).
+**DeskAcross** shares one Mac mouse and keyboard with a physical **Android** phone/tablet over a USB cable or Wi-Fi ADB (similar to DeskDock, Synergy, or Logitech Flow).
 
 When the Mac cursor pushes through the configured screen edge (left, right, top or bottom), control moves to the Android device. The cursor pushing back through the same edge returns control to the Mac. Keystrokes go to whichever device currently has control.
 
@@ -12,11 +12,11 @@ When the Mac cursor pushes through the configured screen edge (left, right, top 
  +------------------------+                     +--------------------------+
  |      macOS (Host)      |                     |     Android (Target)     |
  |                        |                     |                          |
- |  CGEventTap thread     |                     |  deskbridge-server       |
+ |  CGEventTap thread     |                     |  deskacross-server       |
  |        |               |                     |  (app_process, UID 2000) |
  |  DeviceSession         |   USB/Wi-Fi adb     |        ^                 |
  |  (state machine)       |   forward           |  LocalServerSocket       |
- |        |               |                     |  "deskbridge-<random>"   |
+ |        |               |                     |  "deskacross-<random>"   |
  |  Connection (NWConn)---+--127.0.0.1:<port>---+--> abstract unix socket   |
  |                        |   (adb allocates)   |        |                 |
  +------------------------+                     |  InputInjector           |
@@ -75,8 +75,8 @@ Pure units (everything marked "pure") have unit tests; the session itself and th
 - **Packaging:** `scripts/package_app.sh` builds `DeskBridge.app` (version from `VERSION`, jar and localizations in Resources, codesigned) because Accessibility/Input Monitoring permissions attach to a signed bundle. `scripts/setup_signing.sh` creates the stable local identity.
 
 ### 3.2 Android server (`server/`, plain Java, no Gradle)
-- Built with `javac --release 11` against the SDK `android.jar`, then `d8 --min-api 26`, zipped as `deskbridge-server.jar`.
-- Entry: `app_process / com.deskbridge.server.ServerMain <socketName> <token>`.
+- Built with `javac --release 11` against the SDK `android.jar`, then `d8 --min-api 26`, zipped as `deskacross-server.jar`.
+- Entry: `app_process / com.deskacross.server.ServerMain <socketName> <token>`.
 - Pure-Java, unit-tested logic: `ProtocolDecoder`, `PointerState` (position, clamping, edge exit).
 - Android-bound: `InputInjector`, `CursorOverlay` (arrow drawn into a `SurfaceControl` layer, shown on `ENTER`, hidden on exit), `DisplayHelper` (`DisplayManagerGlobal`/`DisplayInfo` logical size + rotation), `ServerMain`.
 - Display size is re-read on every `ENTER`, so rotation between visits is handled.
@@ -116,7 +116,7 @@ Rules:
 The server runs as shell UID with the power to inject arbitrary input, so access to its socket is access to the phone.
 
 - **ADB transport boundary:** the DeskBridge server listens on an Android *abstract unix socket*, never its own TCP port. However, **Switch to Wi-Fi** runs `adb tcpip 5555`, exposing the phone's ADB daemon over the network. Legacy ADB TCP/IP does not encrypt the session's input or clipboard traffic; use a trusted network. Paired Android Wireless Debugging uses TLS, but pairing must be performed outside DeskBridge. See [AOSP's ADB Wi-Fi architecture](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md).
-- **Unguessable endpoint:** the socket name is `deskbridge-<8 random hex>`, chosen per session by the Mac and passed as an argument.
+- **Unguessable endpoint:** the socket name is `deskacross-<8 random hex>`, chosen per session by the Mac and passed as an argument.
 - **Token:** a 32-hex-char random token (generated per session by the Mac, passed as an argument) must be the first thing sent (`HELLO`); compared in constant time. This also stops other local processes on the Mac that find the forwarded port.
 - **Short life:** the server exits if nobody connects within 15 s and ends with the session.
 - **Disconnect scope:** Disconnect Wi-Fi calls `adb disconnect <serial>`. It disconnects this Mac's transport; it does not disable the phone's network debugging listener. Turn off network debugging on the phone when finished.
