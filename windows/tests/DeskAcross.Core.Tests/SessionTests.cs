@@ -68,10 +68,20 @@ public class SessionTests
     [Fact] public async Task PongsKeepLocalSessionAlive()
     {
         var backend = new FakeBackend();
-        await using var session = new DeviceSession(backend, options: new() { HeartbeatInterval = TimeSpan.FromMilliseconds(10), StaleTimeout = TimeSpan.FromMilliseconds(100) });
+        var time = new ManualHeartbeatClock();
+        var wait = TimeSpan.FromSeconds(5); // Watchdog for a wedged test, not the session clock.
+        await using var session = new DeviceSession(backend, time, new() { HeartbeatInterval = TimeSpan.FromMilliseconds(60), StaleTimeout = TimeSpan.FromMilliseconds(100) });
         await session.StartAsync("usb", "jar");
-        for (int i = 0; i < 8; i++) { backend.Stream.Feed([0xff]); await Task.Delay(20); }
-        Assert.True(session.Connected); Assert.False(session.Remote);
+
+        await time.TickAsync(wait); // t=60ms: below the original stale deadline.
+        await backend.Stream.FirstPing.Task.WaitAsync(wait);
+        await backend.Stream.FeedAndWaitForNextReadAsync([0xff]).WaitAsync(wait);
+
+        await time.TickAsync(wait); // t=120ms: past startup's deadline, but only 60ms since PONG.
+        await time.WaitForNextHeartbeatAsync(wait); // The t=120ms heartbeat finished and scheduled its successor.
+        Assert.Equal(2, backend.Stream.Writes.Count(p => p is [0xfe]));
+        Assert.True(session.Connected);
+        Assert.False(session.Remote);
     }
     [Fact] public async Task BlockedInputWriteCannotStarveTheWatchdog()
     {
@@ -106,12 +116,44 @@ public class SessionTests
         public Task<IServerLease> LaunchAsync(string serial, string jar, CancellationToken ct) => Task.FromResult<IServerLease>(Lease);
         public Task<Stream> ConnectAsync(int port, CancellationToken ct) { Connected.TrySetResult(); Attempts++; if (FailFirstConnection && Attempts == 1) throw new System.Net.Sockets.SocketException(); return Task.FromResult<Stream>(Stream); }
     }
-    private sealed class ManualTimeProvider : TimeProvider
+    private class ManualTimeProvider : TimeProvider
     {
         private long timestamp;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => Interlocked.Read(ref timestamp);
         public void Advance(TimeSpan amount) => Interlocked.Add(ref timestamp, amount.Ticks);
+    }
+    private sealed class ManualHeartbeatClock : ManualTimeProvider
+    {
+        private readonly Channel<ManualTimer> timers = Channel.CreateUnbounded<ManualTimer>();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Assert.Equal(Timeout.InfiniteTimeSpan, period);
+            var timer = new ManualTimer(callback, state, dueTime);
+            Assert.True(timers.Writer.TryWrite(timer));
+            return timer;
+        }
+
+        public async Task TickAsync(TimeSpan wait)
+        {
+            var timer = await timers.Reader.ReadAsync().AsTask().WaitAsync(wait);
+            Advance(timer.DueTime);
+            timer.Fire();
+        }
+
+        public Task WaitForNextHeartbeatAsync(TimeSpan wait) =>
+            timers.Reader.ReadAsync().AsTask().WaitAsync(wait);
+
+        private sealed class ManualTimer(TimerCallback callback, object? state, TimeSpan dueTime) : ITimer
+        {
+            private int disposed;
+            public TimeSpan DueTime { get; } = dueTime;
+            public void Fire() { if (Volatile.Read(ref disposed) == 0) callback(state); }
+            public bool Change(TimeSpan dueTime, TimeSpan period) => throw new NotSupportedException();
+            public void Dispose() => Interlocked.Exchange(ref disposed, 1);
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
     }
     private sealed class FakeLease : IServerLease
     {
@@ -121,9 +163,26 @@ public class SessionTests
     }
     private sealed class FakeStream : Stream
     {
-        private readonly Channel<byte[]> incoming = Channel.CreateUnbounded<byte[]>(); public readonly ConcurrentQueue<byte[]> Writes = new(); public readonly TaskCompletionSource FirstPing = new(TaskCreationOptions.RunContinuationsAsynchronously); public bool Disposed, BlockWrites;
-        public void Feed(byte[] bytes) => incoming.Writer.TryWrite(bytes);
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) { byte[] bytes = await incoming.Reader.ReadAsync(ct); bytes.CopyTo(buffer); return bytes.Length; }
+        private readonly Channel<(byte[] Bytes, TaskCompletionSource? NextRead)> incoming =
+            Channel.CreateUnbounded<(byte[], TaskCompletionSource?)>();
+        private TaskCompletionSource? lastRead;
+        public readonly ConcurrentQueue<byte[]> Writes = new(); public readonly TaskCompletionSource FirstPing = new(TaskCreationOptions.RunContinuationsAsynchronously); public bool Disposed, BlockWrites;
+        public void Feed(byte[] bytes) => incoming.Writer.TryWrite((bytes, null));
+        public Task FeedAndWaitForNextReadAsync(byte[] bytes)
+        {
+            var nextRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Assert.True(incoming.Writer.TryWrite((bytes, nextRead)));
+            return nextRead.Task;
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            // The receive loop has handled the previous packet before reading another one.
+            lastRead?.TrySetResult();
+            var (bytes, nextRead) = await incoming.Reader.ReadAsync(ct);
+            bytes.CopyTo(buffer);
+            lastRead = nextRead;
+            return bytes.Length;
+        }
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
