@@ -30,6 +30,21 @@ Successful [GitHub Actions run](https://github.com/ThanhNg224/DeskAcross/actions
 
 These results establish automated checks and package production only. They do not establish runtime behavior of real global hooks, cursor handoff, IME, clipboard, DPI handling or Android device interaction; those remain P3 acceptance work.
 
+## Windows upgrade test inputs
+
+Use the **installer executable**, not the portable ZIP, for the DeskBridge-to-DeskAcross upgrade scenario. The October 16 DeskBridge build below is historical automated evidence and does not contain an installer.
+
+| Role | Source commit | Build artifact | Installer inside |
+| --- | --- | --- | --- |
+| Pre-rename install | `7d2aab3` | [October 30 DeskBridge package](https://github.com/ThanhNg224/DeskAcross/actions/runs/40991849767/artifacts/12948739654), available until 2027-01-28 02:28 UTC | `DeskBridge-Setup-x64.exe` |
+| In-place upgrade | `e871395` | [November 30 DeskAcross package](https://github.com/ThanhNg224/DeskAcross/actions/runs/46354195457/artifacts/15347825873), available until 2027-02-28 04:35 UTC | `DeskAcross-Setup-x64.exe` |
+
+Check the downloaded GitHub artifact ZIPs with `Get-FileHash <file> -Algorithm SHA256` before extracting:
+- DeskBridge: `a7df590936b86ccff61855a7c2db02929844e5a73e7e6cc4fc39cb592cac3276`
+- DeskAcross: `f5ac472841f40ec78cdd4988ff473073e0139cafe11d6c12fd6919273f46df37`
+
+Record each extracted installer's SHA-256 as well. If the artifact has expired, regenerate it from the corresponding source revision; record and verify the new digest rather than assuming byte-for-byte reproducibility. The [November 30 Windows CI run](https://github.com/ThanhNg224/DeskAcross/actions/runs/46354195457) passed automated checks and packaging, not the interactive upgrade.
+
 ## Evidence boundaries
 
 | Check | Where it runs | What it establishes |
