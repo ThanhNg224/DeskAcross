@@ -282,7 +282,8 @@ internal sealed class AppModel : IAsyncDisposable
                 return;
             }
         }
-        var checkedDevices = devices.Select(d => d.Serial == SelectedSerial && !verified ? d with { State = "offline" } : d).ToArray();
+        // Preserve ADB's non-ready reason for the picker; only mask a ready but unverified identity.
+        var checkedDevices = devices.Select(d => d.State == "device" && d.Serial == SelectedSerial && !verified ? d with { State = "offline" } : d).ToArray();
         var samePhone = checkedDevices.Where(d => d.State == "device" && d.PhysicalId is not null && d.PhysicalId == selectedPhysicalId).ToArray();
         SelectedHasBothTransports = samePhone.Length == 2 && samePhone.Count(d => AdbClient.IsWirelessSerial(d.Serial)) == 1 && samePhone.Any(d => d.Serial == SelectedSerial);
         SelectedPhoneTransports = SelectedHasBothTransports ? samePhone.OrderBy(d => AdbClient.IsWirelessSerial(d.Serial)).ToArray() : [];

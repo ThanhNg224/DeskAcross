@@ -25,7 +25,8 @@ internal sealed partial class MainWindow
     {
         var panel = new StackPanel();
         var actions = new WrapPanel();
-        var open = new Button();
+        var open = new Button { Margin = new Thickness(0, 8, 8, 0), MinHeight = 36, Padding = new Thickness(14, 6, 14, 6) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(open, "ShowPhoneScreen");
         var close = Button("Close phone screen", "Đóng màn hình điện thoại", model.ClosePhoneScreenAsync);
         open.Click += async (_, _) =>
         {
@@ -44,9 +45,10 @@ internal sealed partial class MainWindow
                 : T("Open phone screen…", "Mở màn hình điện thoại…");
             open.IsEnabled = model.PhoneScreenOpen || model.Connected;
             close.Visibility = model.PhoneScreenOpen ? Visibility.Visible : Visibility.Collapsed;
-            hint.Visibility = model.Connected ? Visibility.Visible : Visibility.Collapsed;
+            hint.Visibility = model.Connected && !model.PhoneScreenOpen ? Visibility.Visible : Visibility.Collapsed;
         }
         model.Changed += Update;
+        Closed += (_, _) => model.Changed -= Update;
         translate.Add(Update);
         Update();
         return panel;

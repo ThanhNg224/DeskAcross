@@ -1,10 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Automation;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DeskAcross.Core;
 
@@ -14,9 +11,9 @@ internal sealed partial class MainWindow : Window
 {
     private readonly AppModel model;
     private readonly TextBlock status = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock error = new() { TextWrapping = TextWrapping.Wrap, Foreground = SystemColors.ControlTextBrush, Margin = new Thickness(0, 8, 0, 8) };
+    private readonly TextBlock error = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly ScrollViewer errorDetails;
-    private readonly TextBlock autoWifiStatus = new() { TextWrapping = TextWrapping.Wrap, Foreground = SystemColors.ControlTextBrush };
+    private readonly TextBlock autoWifiStatus = new() { TextWrapping = TextWrapping.Wrap };
     private readonly CheckBox autoWifi = new();
     private readonly StackPanel transportPanel = new() { Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock transportLabel = new() { FontWeight = FontWeights.SemiBold };
@@ -32,7 +29,7 @@ internal sealed partial class MainWindow : Window
     private readonly CheckBox enabled = new(), back = new(), invert = new(), clipboard = new(), composed = new(), startup = new();
     private readonly TabControl tabs = new();
     private readonly StackPanel setupTools = new();
-    private readonly TextBlock setupPhone = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock nextStep = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
     private readonly TextBlock backgroundWifiStatus = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) };
     private readonly List<Action> translate = [];
     private bool missingAdb;
@@ -46,31 +43,13 @@ internal sealed partial class MainWindow : Window
         this.model = model;
         Title = "DeskAcross — Windows (experimental)";
         LoadIcon();
-        Width = 680; Height = 620; MinWidth = 520; MinHeight = 540;
-        Background = SystemColors.ControlBrush;
-        Foreground = SystemColors.ControlTextBrush;
-        var root = new DockPanel { Margin = new Thickness(16) };
-        var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var footerActions = new WrapPanel();
-        footerActions.Children.Add(Button("Apply & reconnect", "Áp dụng và kết nối lại", ApplyAsync));
-        footerActions.Children.Add(Button("Return control to PC", "Trả điều khiển về PC", () =>
-        {
-            model.ReturnLocal();
-            return Task.CompletedTask;
-        }));
-        footer.Children.Add(footerActions);
-        footer.Children.Add(Caption("Release shortcut: Ctrl+Alt+Shift+Esc", "Phím trả điều khiển: Ctrl+Alt+Shift+Esc"));
-        footer.Children.Add(Caption("Experimental · Windows/device acceptance pending", "Bản thử nghiệm · Chưa nghiệm thu Windows/thiết bị"));
-        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-        header.Children.Add(new TextBlock { Text = "DeskAcross", FontSize = 24, FontWeight = FontWeights.SemiBold });
-        header.Children.Add(status);
-        header.Children.Add(backgroundWifiStatus);
-        errorDetails = new ScrollViewer { Content = error, MaxHeight = 88, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        header.Children.Add(errorDetails);
-        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
-        root.Children.Add(tabs);
-        Content = root;
+        MinWidth = 460; MinHeight = 460;
+        Width = Math.Min(760, SystemParameters.WorkArea.Width);
+        Height = Math.Min(700, SystemParameters.WorkArea.Height);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ApplyAppearance(model.Settings.Appearance);
+        errorDetails = new ScrollViewer { Content = error, MaxHeight = 72, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Content = BuildShell();
         device.SelectionChanged += async (_, _) =>
         {
             if (!loading) await model.SelectDeviceAsync(device.SelectedValue as string);
@@ -82,8 +61,9 @@ internal sealed partial class MainWindow : Window
         wifiTransport.Checked += async (_, _) => await SelectTransportAsync(true);
         autoWifi.Checked += async (_, _) => await ChangeAutoWifiAsync(true);
         autoWifi.Unchecked += async (_, _) => await ChangeAutoWifiAsync(false);
-        Closing += (_, e) => { if (!((App)Application.Current).Exiting) { e.Cancel = true; Hide(); } };
+        Closing += (_, e) => { if (Application.Current is App { Exiting: false }) { e.Cancel = true; Hide(); } };
         model.Changed += Render;
+        Closed += (_, _) => model.Changed -= Render;
         BuildPages();
         tabs.SelectionChanged += (_, args) =>
         {
@@ -142,9 +122,14 @@ internal sealed partial class MainWindow : Window
         return panel;
     }
 
-    private StackPanel Field(string en, string vi, Control control, bool inline = false)
+    private FrameworkElement Field(string en, string vi, Control control, bool inline = false)
     {
-        var field = new StackPanel { Orientation = inline ? Orientation.Horizontal : Orientation.Vertical };
+        Panel field = inline ? new WrapPanel() : new StackPanel();
+        if (control is TextBox textBox)
+        {
+            textBox.Padding = new Thickness(8, 6, 8, 6);
+            textBox.MinHeight = 32;
+        }
         var label = new Label { Target = control, Padding = new Thickness(0, 4, 8, 4), VerticalAlignment = VerticalAlignment.Center };
         if (inline) label.Width = 232;
         Localize(en, vi, value =>
@@ -154,25 +139,37 @@ internal sealed partial class MainWindow : Window
         });
         field.Children.Add(label);
         field.Children.Add(control);
-        return field;
+        if (control is not TextBox input) return field;
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
+        validation.Add(input, note);
+        input.TextChanged += (_, _) => ClearValidation(input);
+        return new StackPanel { Children = { field, note } };
     }
 
     private void Check(StackPanel section, CheckBox control, string en, string vi)
     {
-        Localize(en, vi, value => control.Content = value);
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        control.Content = text;
+        control.Margin = new Thickness(0, 6, 0, 6);
+        Localize(en, vi, value =>
+        {
+            text.Text = value;
+            AutomationProperties.SetName(control, value);
+        });
         section.Children.Add(control);
     }
 
     private Button Button(string en, string vi, Func<Task> action)
     {
-        var button = new Button();
+        var button = new Button { Margin = new Thickness(0, 8, 8, 0), MinHeight = 36, Padding = new Thickness(14, 6, 14, 6) };
         Localize(en, vi, text => button.Content = text);
         button.Click += async (_, _) =>
         {
             button.IsEnabled = false;
             try { await action(); }
             catch (Exception e) { model.Report(e); }
-            finally { button.IsEnabled = true; }
+            finally { button.IsEnabled = true; if (ReferenceEquals(button, connect)) UpdateConnectionActions(); }
         };
         return button;
     }
@@ -185,11 +182,14 @@ internal sealed partial class MainWindow : Window
 
         var phone = new StackPanel();
         Check(phone, enabled, "Enable DeskAcross", "Bật DeskAcross");
+        phone.Children.Add(nextStep);
+        AutomationProperties.SetAutomationId(device, "AndroidPhone");
         phone.Children.Add(Field("Android device", "Thiết bị Android", device));
         phone.Children.Add(transportPanel);
-        phone.Children.Add(PhoneScreenControls());
         var connectionActions = new WrapPanel();
-        connectionActions.Children.Add(Button("Connect", "Kết nối", model.ConnectAsync));
+        connect = Button("Connect", "Kết nối", model.ConnectAsync);
+        AutomationProperties.SetAutomationId(connect, "ConnectPhone");
+        connectionActions.Children.Add(connect);
         connectionActions.Children.Add(Button("Disconnect", "Ngắt kết nối", model.DisconnectAsync));
         useDetectedDevice = Button("Use detected phone…", "Dùng điện thoại vừa phát hiện…", async () =>
         {
@@ -199,17 +199,24 @@ internal sealed partial class MainWindow : Window
         });
         connectionActions.Children.Add(useDetectedDevice);
         phone.Children.Add(connectionActions);
+        phone.Children.Add(PhoneScreenControls());
         connection.Children.Add(Group("Phone", "Điện thoại", phone));
 
-        setupTools.Children.Add(Caption("Android tools are missing. Set them up to connect.", "Thiếu công cụ Android. Hãy thiết lập để kết nối."));
         setupTools.Children.Add(Button("Open Android tools settings", "Mở cài đặt công cụ Android", () =>
         {
             tabs.SelectedIndex = 3;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => adb.Focus()));
             return Task.CompletedTask;
         }));
-        connection.Children.Add(setupTools);
-        connection.Children.Add(setupPhone);
+        phone.Children.Add(setupTools);
+        var usbHelp = new Expander
+        {
+            Margin = new Thickness(0, 8, 0, 0),
+            Content = Caption("On Android, tap Build number seven times in About phone, enable USB debugging in Developer options, then connect a USB data cable. Check the prompt before you approve this PC.",
+                "Trên Android, chạm Số bản dựng bảy lần trong Giới thiệu điện thoại, bật Gỡ lỗi USB trong Tùy chọn nhà phát triển rồi cắm cáp dữ liệu USB. Kiểm tra thông báo trước khi cấp quyền cho PC.")
+        };
+        Localize("USB setup help", "Hướng dẫn kết nối USB", value => usbHelp.Header = value);
+        phone.Children.Add(usbHelp);
 
         var wifi = new StackPanel();
         Check(wifi, autoWifi, "Automatically prepare Wi-Fi", "Tự chuẩn bị Wi-Fi");
@@ -232,11 +239,23 @@ internal sealed partial class MainWindow : Window
         host.Width = 152; port.Width = 100;
         var addressField = Field("IPv4 address", "Địa chỉ IPv4", host);
         var portField = Field("Connection port", "Cổng kết nối", port);
+        addressField.MaxWidth = 164;
+        portField.MaxWidth = 160;
         addressField.Margin = portField.Margin = new Thickness(0, 0, 8, 0);
         endpoint.Children.Add(addressField); endpoint.Children.Add(portField);
         var connectWifi = Button("Connect Wi-Fi", "Kết nối Wi-Fi", () =>
         {
-            if (!int.TryParse(port.Text, out int value)) throw new InvalidDataException(T("Invalid port.", "Cổng không hợp lệ."));
+            if (!int.TryParse(port.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) || value is < 1 or > 65535)
+            {
+                Invalid(port, T("Enter a port from 1 to 65535.", "Nhập cổng từ 1 đến 65535."));
+                return Task.CompletedTask;
+            }
+            try { AdbClient.WifiTarget(host.Text, value); }
+            catch (ArgumentException)
+            {
+                Invalid(host, T("Enter all four parts of the IPv4 address.", "Nhập đủ bốn phần của địa chỉ IPv4."));
+                return Task.CompletedTask;
+            }
             return model.ConnectWifiAsync(host.Text, value);
         });
         connectWifi.VerticalAlignment = VerticalAlignment.Bottom;
@@ -246,31 +265,9 @@ internal sealed partial class MainWindow : Window
         manual.Children.Add(Caption(
             "Use the same Wi-Fi network. Enable automatic preparation over USB, or pair the phone outside DeskAcross.",
             "Dùng cùng mạng Wi-Fi. Bật tự chuẩn bị khi cắm USB, hoặc ghép đôi điện thoại bên ngoài DeskAcross."));
-        var manualWifi = new ToggleButton
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            MinHeight = 32,
-            Padding = new Thickness(8, 4, 8, 4),
-            Margin = new Thickness(0, 8, 0, 0)
-        };
-        void UpdateManualWifiLabel()
-        {
-            var label = T("Manual Wi-Fi", "Wi-Fi thủ công");
-            manualWifi.Content = (manualWifi.IsChecked == true ? "⌄  " : "›  ") + label;
-            AutomationProperties.SetName(manualWifi, label);
-        }
-        translate.Add(UpdateManualWifiLabel);
-        UpdateManualWifiLabel();
-        manualWifi.Checked += (_, _) => UpdateManualWifiLabel();
-        manualWifi.Unchecked += (_, _) => UpdateManualWifiLabel();
-        manual.SetBinding(VisibilityProperty, new Binding(nameof(ToggleButton.IsChecked))
-        {
-            Source = manualWifi,
-            Converter = new BooleanToVisibilityConverter()
-        });
+        var manualWifi = new Expander { Content = manual, Margin = new Thickness(0, 8, 0, 0) };
+        Localize("Manual Wi-Fi", "Wi-Fi thủ công", value => manualWifi.Header = value);
         wifi.Children.Add(manualWifi);
-        wifi.Children.Add(manual);
         connection.Children.Add(Group("Wi-Fi", "Wi-Fi", wifi));
 
         edge.Width = 120;
@@ -289,7 +286,10 @@ internal sealed partial class MainWindow : Window
         }
         translate.Add(TranslateEdges);
         TranslateEdges();
-        controls.Children.Add(Group("Phone position", "Vị trí điện thoại", Field("Screen edge", "Cạnh màn hình", edge, inline: true)));
+        var position = new StackPanel();
+        position.Children.Add(EdgePreview());
+        position.Children.Add(Field("Screen edge", "Cạnh màn hình", edge, inline: true));
+        controls.Children.Add(Group("Phone position", "Vị trí điện thoại", position));
         var mouse = new StackPanel();
         pointer.Width = scroll.Width = 88;
         mouse.Children.Add(Field("Pointer speed (0.1–10)", "Tốc độ con trỏ (0.1–10)", pointer, inline: true));
@@ -318,6 +318,7 @@ internal sealed partial class MainWindow : Window
         Check(preferences, startup, "Start with Windows", "Mở cùng Windows");
         language.Width = 120;
         preferences.Children.Add(Field("Language", "Ngôn ngữ", language, inline: true));
+        preferences.Children.Add(AppearanceField());
         general.Children.Add(Group("Preferences", "Tùy chọn", preferences));
 
         var tools = new StackPanel();
@@ -346,10 +347,6 @@ internal sealed partial class MainWindow : Window
             Children = { Button("Check for updates", "Kiểm tra bản cập nhật", CheckUpdatesAsync) }
         }));
 
-        Localize(
-            "On your phone, tap Build number seven times in About phone, enable USB debugging, connect USB and tap Allow.",
-            "Trên điện thoại, chạm Số bản dựng bảy lần trong Giới thiệu điện thoại, bật Gỡ lỗi USB, cắm cáp USB rồi chạm Cho phép.",
-            value => setupPhone.Text = value);
         tabs.SelectedIndex = 0;
     }
 
@@ -429,6 +426,8 @@ internal sealed partial class MainWindow : Window
     private void LoadSettings()
     {
         var value = model.Settings;
+        appearance.SelectedIndex = value.Appearance switch { "light" => 1, "dark" => 2, _ => 0 };
+        ApplyAppearance(value.Appearance);
         missingAdb = !ManagedAdb.ExistingAdb(value.AdbPath);
         adb.Text = value.AdbPath; pointer.Text = value.PointerSpeed.ToString(CultureInfo.InvariantCulture);
         scroll.Text = value.ScrollSpeed.ToString(CultureInfo.InvariantCulture); edge.SelectedValue = value.Edge;
@@ -438,11 +437,15 @@ internal sealed partial class MainWindow : Window
     }
     private async Task ApplyAsync()
     {
-        if (!double.TryParse(pointer.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double pointerSpeed)
-            || !double.TryParse(scroll.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double scrollSpeed))
-            throw new InvalidDataException(T("Enter a numeric speed.", "Nhập tốc độ bằng số."));
+        if (!ReadSpeed(pointer, out double pointerSpeed) || !ReadSpeed(scroll, out double scrollSpeed)) return;
+        if (string.IsNullOrWhiteSpace(adb.Text))
+        {
+            Invalid(adb, T("Choose adb.exe or enter its path.", "Chọn adb.exe hoặc nhập đường dẫn."), generalTab: true);
+            return;
+        }
         await model.ApplyAsync(model.Settings with
         {
+            Appearance = appearance.SelectedIndex switch { 1 => "light", 2 => "dark", _ => "system" },
             AdbPath = adb.Text.Trim(), PointerSpeed = pointerSpeed, ScrollSpeed = scrollSpeed,
             Edge = edge.SelectedValue is Edge selected ? selected : Edge.Right,
             Enabled = enabled.IsChecked == true, RightClickIsBack = back.IsChecked == true,
@@ -459,7 +462,19 @@ internal sealed partial class MainWindow : Window
         loading = true;
         if (key != devicesKey || device.ItemsSource is null)
         {
-            var choices = model.Devices.Select(d => new DeviceChoice(d.Serial, $"{d.Description} — {(AdbClient.IsWirelessSerial(d.Serial) ? "Wi-Fi" : "USB")} · {d.Serial} ({d.State})")).ToList();
+            var choices = model.Devices.Select(d =>
+            {
+                string transport = AdbClient.IsWirelessSerial(d.Serial) ? "Wi-Fi" : "USB";
+                string state = d.State switch
+                {
+                    "device" => T("authorized", "đã cấp quyền"),
+                    "unauthorized" => T("approval needed", "chờ cấp quyền"),
+                    "offline" => T("offline", "ngoại tuyến"),
+                    _ => d.State
+                };
+                string name = d.Description == d.Serial ? d.Serial : $"{d.Description} · {d.Serial}";
+                return new DeviceChoice(d.Serial, $"{transport} · {state} · {name}");
+            }).ToList();
             if (model.SelectedSerial is { } serial && choices.All(d => d.Serial != serial))
                 choices.Add(new(serial, $"{serial} — {T("unavailable", "chưa sẵn sàng")}"));
             device.ItemsSource = choices;
@@ -487,7 +502,7 @@ internal sealed partial class MainWindow : Window
             "Wi-Fi will be prepared after control returns" => T("Wi-Fi will be prepared after control returns to the PC.", "Wi-Fi sẽ được chuẩn bị sau khi trả điều khiển về PC."),
             _ => ""
         };
-        status.Text = model.Settings.Language == "vi" ? model.Status switch
+        string headline = model.Settings.Language == "vi" ? model.Status switch
         {
             "Starting" => "Đang khởi động", "Disabled" => "Đã tắt", "No authorized device" => "Chưa có thiết bị được cấp quyền",
             "Ready" => "Sẵn sàng", "Selected device unavailable" => "Thiết bị đã chọn chưa sẵn sàng", "Connecting" => "Đang kết nối", "Connected" => "Đã kết nối",
@@ -497,13 +512,13 @@ internal sealed partial class MainWindow : Window
             "Controlling Android" => "Đang điều khiển Android", "Disconnected" => "Đã ngắt kết nối", "Error" => "Có lỗi", _ => model.Status
         } : model.Status;
         if (model.Connected && model.Status == "Connected" && model.SelectedSerial is { } active)
-            status.Text += AdbClient.IsWirelessSerial(active) ? " · Wi-Fi" : " · USB";
-        error.Text = model.Error ?? "";
-        errorDetails.Visibility = string.IsNullOrEmpty(error.Text) ? Visibility.Collapsed : Visibility.Visible;
+            headline += AdbClient.IsWirelessSerial(active) ? " · Wi-Fi" : " · USB";
+        if (model.PhoneScreenOpen) headline += T(" · Phone screen open", " · Đang mở màn hình điện thoại");
+        Announce(status, headline);
+        errorDetails.Visibility = string.IsNullOrEmpty(model.Error) ? Visibility.Collapsed : Visibility.Visible;
+        Announce(error, model.Error ?? "");
         setupTools.Visibility = missingAdb ? Visibility.Visible : Visibility.Collapsed;
-        setupPhone.Visibility = !missingAdb && (model.Status == "No authorized device"
-            || model.Devices.Any(phone => phone.Serial == model.SelectedSerial && phone.State == "unauthorized"))
-            ? Visibility.Visible : Visibility.Collapsed;
+        UpdateConnectionActions();
         autoWifiStatus.Visibility = string.IsNullOrEmpty(autoWifiStatus.Text) ? Visibility.Collapsed : Visibility.Visible;
         UpdateWifiSummary();
     }

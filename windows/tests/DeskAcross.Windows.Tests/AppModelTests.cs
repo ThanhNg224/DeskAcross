@@ -7,7 +7,7 @@ using Xunit;
 
 namespace DeskAcross.Windows.Tests;
 
-public sealed class AppModelTests
+public sealed partial class AppModelTests
 {
     [Fact]
     public void SelectingAnotherDeviceStopsTheOldSession() => Sta(async () =>
