@@ -47,6 +47,13 @@ Record each extracted installer's SHA-256 as well. If the artifact has expired, 
 
 ## Evidence boundaries
 
+The Windows CI artifact includes `windows-automated-evidence.json`: checked-out commit, runner platform,
+test counts, x64 ZIP/installer SHA-256 digests, and the result of a fresh silent install and uninstall
+in an isolated Windows runner directory whose path contains spaces and Vietnamese characters. The
+smoke verifies the installed executable/JAR match the portable payload and that uninstall removes
+them. It does not launch DeskAcross, attach Android, test an upgrade from the historical installer,
+or exercise hooks, shortcuts, IME, SmartScreen, UAC, clipboard or display behavior.
+
 | Check | Where it runs | What it establishes |
 | --- | --- | --- |
 | Core regression tests | Mac or Windows | Packet bytes/parser, fake ADB, fake transport, timeouts and cleanup |
@@ -99,6 +106,15 @@ Record PASS/FAIL, evidence and defect issue for each unchecked row. Use a normal
 - [ ] Return local while entry is still pending, then immediately re-enter; no late capture or stale input reaches Android. Quit during disconnect or a stalled ADB command; input is local immediately and teardown finishes without hanging.
 - [ ] Tray open/quit/toggle, English/Vietnamese labels, persisted settings, optional startup and launching a second instance.
 - [ ] Task Manager, Alt+Tab and Windows key behavior are recorded. Secure desktop behavior stays within Windows boundaries.
+
+### Windows feature and UI follow-up (not yet verified on hardware)
+
+Leave these items unchecked until an interactive Windows 11 x64 and Android run. Record the commit, device, display settings and results above; mock-based CI is not sign-off.
+
+- [ ] Explicitly select a trusted scrcpy installation. Open, reactivate and close the phone window; confirm a single window, no edge entry while open, and restored control after close. Switch phone and transport, then disconnect; the old window must not keep controlling the previous device.
+- [ ] With Microsoft Vietnamese Telex and UniKey active, exercise mouse X1/X2 Back/Forward in a browser. Check composition and local input after Ctrl+Alt+Shift+Esc.
+- [ ] Use a Vietnamese phone name. Verify diacritics and the selected device across USB and Wi-Fi. Reproduce a missing Wi-Fi route; USB stays usable, and Retry Wi-Fi succeeds after connectivity returns.
+- [ ] At 100/150/200% scaling, switch language and system/light/dark appearance and enable a Windows contrast theme. Check tab order, focus and Narrator status updates, invalid field recovery, and the Return control to PC action at the narrowest window size.
 
 ## Performance and stability
 

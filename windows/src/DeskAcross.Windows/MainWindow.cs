@@ -199,6 +199,7 @@ internal sealed partial class MainWindow : Window
         });
         connectionActions.Children.Add(useDetectedDevice);
         phone.Children.Add(connectionActions);
+        phone.Children.Add(PhoneScreenControls());
         connection.Children.Add(Group("Phone", "Điện thoại", phone));
 
         setupTools.Children.Add(Button("Open Android tools settings", "Mở cài đặt công cụ Android", () =>
@@ -238,6 +239,8 @@ internal sealed partial class MainWindow : Window
         host.Width = 152; port.Width = 100;
         var addressField = Field("IPv4 address", "Địa chỉ IPv4", host);
         var portField = Field("Connection port", "Cổng kết nối", port);
+        addressField.MaxWidth = 164;
+        portField.MaxWidth = 160;
         addressField.Margin = portField.Margin = new Thickness(0, 0, 8, 0);
         endpoint.Children.Add(addressField); endpoint.Children.Add(portField);
         var connectWifi = Button("Connect Wi-Fi", "Kết nối Wi-Fi", () =>
@@ -304,6 +307,7 @@ internal sealed partial class MainWindow : Window
         shortcuts.Children.Add(Group("Android navigation", "Điều hướng Android", ShortcutRows(
             ("Home", "Màn hình chính", "Alt+H"), ("Back", "Quay lại", "Alt+B"),
             ("Recent apps", "Ứng dụng gần đây", "Alt+R"), ("Switch apps", "Chuyển ứng dụng", "Alt+Tab"),
+            ("Back / Forward (mouse)", "Quay lại / Tiến (chuột)", "X1 / X2"),
             ("Notifications", "Thông báo", "Alt+N"))));
         shortcuts.Children.Add(Group("Screen", "Màn hình", ShortcutRows(
             ("Sleep screen", "Tắt màn hình", "Alt+L"), ("Brightness", "Độ sáng", "Alt+←/→"))));
@@ -487,11 +491,12 @@ internal sealed partial class MainWindow : Window
         if (useDetectedDevice is not null) useDetectedDevice.Visibility = model.DetectedDifferentDevice ? Visibility.Visible : Visibility.Collapsed;
         bool selectedWifi = model.SelectedSerial is { } selected && AdbClient.IsWirelessSerial(selected);
         if (disconnectWifiButton is not null) disconnectWifiButton.Visibility = selectedWifi ? Visibility.Visible : Visibility.Collapsed;
-        if (retryAutoWifiButton is not null) retryAutoWifiButton.Visibility = model.AutoWifiStatus == "Wi-Fi could not be prepared" && !model.AutoWifiInProgress ? Visibility.Visible : Visibility.Collapsed;
+        if (retryAutoWifiButton is not null) retryAutoWifiButton.Visibility = (model.WifiRouteUnavailable || model.AutoWifiStatus == "Wi-Fi could not be prepared") && !model.AutoWifiInProgress ? Visibility.Visible : Visibility.Collapsed;
         if (resumeAutoWifiButton is not null) resumeAutoWifiButton.Visibility = model.CanResumeAutoWifi ? Visibility.Visible : Visibility.Collapsed;
         if (restartAdbButton is not null) restartAdbButton.Visibility = model.AutoWifiStatus == "Wi-Fi could not be prepared" && !model.AutoWifiInProgress ? Visibility.Visible : Visibility.Collapsed;
         autoWifiStatus.Text = model.AutoWifiStatus switch
         {
+            "No route to host" => T("No route to host. Check that both devices are on the same network, then retry Wi-Fi.", "Không có đường kết nối. Kiểm tra hai thiết bị cùng mạng rồi thử lại Wi-Fi."),
             "Preparing Wi-Fi" => T("Preparing Wi-Fi…", "Đang chuẩn bị Wi-Fi…"),
             "Wi-Fi could not be prepared" => T("Wi-Fi could not be prepared. Check the phone and network.", "Không thể chuẩn bị Wi-Fi. Hãy kiểm tra điện thoại và mạng."),
             "Wi-Fi will be prepared after control returns" => T("Wi-Fi will be prepared after control returns to the PC.", "Wi-Fi sẽ được chuẩn bị sau khi trả điều khiển về PC."),
@@ -508,6 +513,7 @@ internal sealed partial class MainWindow : Window
         } : model.Status;
         if (model.Connected && model.Status == "Connected" && model.SelectedSerial is { } active)
             headline += AdbClient.IsWirelessSerial(active) ? " · Wi-Fi" : " · USB";
+        if (model.PhoneScreenOpen) headline += T(" · Phone screen open", " · Đang mở màn hình điện thoại");
         Announce(status, headline);
         errorDetails.Visibility = string.IsNullOrEmpty(model.Error) ? Visibility.Collapsed : Visibility.Visible;
         Announce(error, model.Error ?? "");

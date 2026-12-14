@@ -23,12 +23,44 @@ public class AdbTests
     [Fact] public async Task ReadsIdentityOnlyFromReadyTransports()
     {
         var runner = new FakeRunner();
-        runner.Outputs.Enqueue("RF8NA2EZKZK\n");
+        runner.Outputs.Enqueue("RF8NA2EZKZK\0samsung\0  Máy  của   tôi\n");
         var adb = new AdbClient("adb", runner);
         var result = await adb.ReadDeviceIdentitiesAsync([new("usb", "device", "Phone"), new("offline", "offline", "Phone")]);
         Assert.Equal(AdbClient.PhysicalId("RF8NA2EZKZK"), result[0].PhysicalId);
         Assert.Null(result[1].PhysicalId);
-        Assert.Equal(new[] { "-s", "usb", "shell", "getprop", "ro.serialno" }, Assert.Single(runner.Calls));
+        Assert.Equal("Samsung Máy của tôi", result[0].Description);
+        var command = Assert.Single(runner.Calls);
+        Assert.Equal(new[] { "-s", "usb", "shell" }, command[..3]);
+        Assert.Contains("getprop ro.serialno", command[3]);
+        Assert.Contains("timeout -s KILL 1 settings get global device_name", command[3]);
+    }
+    [Theory]
+    [InlineData("garbage", "Pixel 8")]
+    [InlineData("unknown\0Google\0Google Pixel", "Google Pixel")]
+    [InlineData("bad\nserial\0google\0null", "Google Pixel 8")]
+    [InlineData("\0unknown\0bad\u001bname", "Pixel 8")]
+    public async Task FriendlyNameIsOptionalAndNeverUsedForIdentity(string output, string expected)
+    {
+        var runner = new FakeRunner();
+        runner.Outputs.Enqueue(output);
+        var result = await new AdbClient("adb", runner).ReadDeviceIdentitiesAsync([new("usb", "device", "Pixel 8")]);
+        Assert.Null(result[0].PhysicalId);
+        Assert.Equal(expected, result[0].Description);
+    }
+    [Theory]
+    [InlineData("failed to connect: No route to host")]
+    [InlineData("cannot connect: A socket operation was attempted to an unreachable host. (10065)")]
+    [InlineData("network is unreachable (10051)")]
+    public async Task PreparationStopsImmediatelyOnUnreachableRoute(string output)
+    {
+        var runner = new FakeRunner();
+        foreach (var line in new[] { "default dev wlan0 src 10.0.0.2", "5555", output }) runner.Outputs.Enqueue(line);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var failure = await Assert.ThrowsAsync<WifiRouteException>(() =>
+            new AdbClient("adb", runner).PrepareWifiAsync("usb", false, timeout.Token));
+        Assert.DoesNotContain(output, failure.Message);
+        Assert.Single(runner.Calls, args => args[0] == "connect");
+        Assert.Equal(3, runner.Calls.Count);
     }
     [Fact] public void ParsesDevicesAndModels()
     {

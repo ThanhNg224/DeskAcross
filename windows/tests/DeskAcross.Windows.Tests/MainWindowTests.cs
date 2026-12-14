@@ -20,7 +20,7 @@ public sealed partial class AppModelTests
         var settings = new Settings { PreferredSerial = "A", Language = language, Appearance = mode, AdbPath = Environment.ProcessPath! };
         await using var model = new AppModel(settings, new Input(), path => new DeskAcross.Core.AdbClient(path, runner),
             _ => new DeskAcross.Core.DeviceSession(new Backend(), options: new() { HeartbeatInterval = TimeSpan.FromMinutes(1) }),
-            settings.AdbPath, Dispatcher.CurrentDispatcher, _ => { });
+            settings.AdbPath, Dispatcher.CurrentDispatcher, _ => { }, (_, _, serial) => new FakeScreen(serial));
         var window = new MainWindow(model);
         try
         {
@@ -38,6 +38,8 @@ public sealed partial class AppModelTests
             Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(status));
             Assert.StartsWith(authorize, AutomationProperties.GetHelpText(phone));
             Assert.False(connect.IsEnabled);
+            var showPhone = Find<Button>("ShowPhoneScreen");
+            Assert.False(showPhone.IsEnabled);
             Assert.True(release.IsEnabled);
             Assert.Equal("Ctrl+Alt+Shift+Esc", AutomationProperties.GetAcceleratorKey(release));
             Assert.True(release.ActualHeight > 0);
@@ -47,6 +49,13 @@ public sealed partial class AppModelTests
             Assert.True(model.Connected);
             Assert.StartsWith(connected, AutomationProperties.GetHelpText(phone));
             Assert.False(connect.IsEnabled);
+            Assert.True(showPhone.IsEnabled);
+            await model.OpenPhoneScreenAsync("fake");
+            Assert.True(model.PhoneScreenOpen);
+            Assert.StartsWith(language == "vi" ? "Đóng cửa sổ" : "Close the phone window", AutomationProperties.GetHelpText(phone));
+            Assert.True(release.IsEnabled);
+            await model.ClosePhoneScreenAsync();
+            Assert.StartsWith(connected, AutomationProperties.GetHelpText(phone));
             var speed = Assert.Single(controls.OfType<TextBox>(), input =>
                 AutomationProperties.GetName(input).StartsWith(language == "vi" ? "Tốc độ con trỏ" : "Pointer speed", StringComparison.Ordinal));
             speed.Text = "NaN";

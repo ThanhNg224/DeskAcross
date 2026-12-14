@@ -100,6 +100,8 @@ internal sealed partial class MainWindow
         string hint;
         if (model.DetectedDifferentDevice)
             hint = T("This is a different phone. Check its identity before switching.", "Đây là điện thoại khác. Hãy kiểm tra đúng thiết bị trước khi chuyển.");
+        else if (model.PhoneScreenOpen)
+            hint = T("Close the phone window to resume screen-edge control.", "Đóng cửa sổ điện thoại để tiếp tục điều khiển qua cạnh màn hình.");
         else if (model.Connected)
             hint = model.Remote
                 ? T("Press Ctrl+Alt+Shift+Esc to return to this PC.", "Nhấn Ctrl+Alt+Shift+Esc để trở lại PC.")

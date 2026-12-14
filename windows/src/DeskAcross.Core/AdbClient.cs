@@ -6,7 +6,8 @@ using System.Text;
 namespace DeskAcross.Core;
 
 public record AdbDevice(string Serial, string State, string Description, string? PhysicalId = null);
-public record ProcessResult(int ExitCode, string Output);
+public sealed class WifiRouteException() : IOException("No route to host. Check the local network, then retry Wi-Fi.") { }
+public record ProcessResult(int ExitCode, string Output, bool RouteUnavailable = false);
 public interface IRunningProcess : IAsyncDisposable { bool HasExited { get; } }
 public interface IProcessRunner
 {
@@ -17,7 +18,7 @@ public sealed class ProcessRunner : IProcessRunner
 {
     private static ProcessStartInfo Info(string executable, IReadOnlyList<string> arguments)
     {
-        var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
         foreach (var arg in arguments) info.ArgumentList.Add(arg);
         return info;
     }
@@ -47,8 +48,9 @@ public sealed class ProcessRunner : IProcessRunner
             throw;
         }
         // Never propagate arbitrary adb/server output: it can contain session credentials.
-        await error.ConfigureAwait(false);
-        return new(process.ExitCode, await output.ConfigureAwait(false));
+        string stderr = await error.ConfigureAwait(false);
+        return new(process.ExitCode, await output.ConfigureAwait(false),
+            arguments is ["connect", ..] && AdbClient.IsRouteUnavailable(stderr));
     }
 
     private static async Task ObserveDrainAsync(Task<string> drain)
@@ -98,9 +100,17 @@ public sealed class AdbClient(string executable, IProcessRunner runner, TimeSpan
         {
             throw new TimeoutException("ADB command timed out.");
         }
+        if (arguments is ["connect", ..] && (result.RouteUnavailable || IsRouteUnavailable(result.Output)))
+            throw new WifiRouteException();
         if (result.ExitCode != 0) throw new IOException("ADB command failed. Check the device connection and authorization.");
         return result.Output;
     }
+    internal static bool IsRouteUnavailable(string message) =>
+        message.Contains("No route to host", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("network is unreachable", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("unreachable host", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("(10065)", StringComparison.Ordinal) || message.Contains("(10051)", StringComparison.Ordinal);
+
     public async Task<IReadOnlyList<AdbDevice>> ListDevicesAsync(CancellationToken cancellationToken = default) => ParseDevices(await RunAsync(cancellationToken, "devices", "-l").ConfigureAwait(false));
     public async Task<IReadOnlyList<AdbDevice>> ReadDeviceIdentitiesAsync(IReadOnlyList<AdbDevice> devices, CancellationToken ct = default)
     {
@@ -108,12 +118,40 @@ public sealed class AdbClient(string executable, IProcessRunner runner, TimeSpan
         foreach (var device in devices)
         {
             if (device.State != "device") { result.Add(device); continue; }
-            string? identity;
-            try { identity = PhysicalId(await RunAsync(ct, "-s", device.Serial, "shell", "getprop", "ro.serialno").ConfigureAwait(false)); }
-            catch (IOException) { identity = null; }
-            result.Add(device with { PhysicalId = identity });
+            // One fixed command per live transport, never interpolating device data.
+            // Keep the optional Settings provider query bounded, as on macOS.
+            const string script = """
+                printf '%s\000%s\000' "$(getprop ro.serialno 2>/dev/null)" "$(getprop ro.product.manufacturer 2>/dev/null)"
+                name=$(timeout -s KILL 1 settings get global device_name 2>/dev/null) && printf '%s\n' "$name" || true
+                """;
+            try
+            {
+                string output = await RunAsync(ct, "-s", device.Serial, "shell", script).ConfigureAwait(false);
+                result.Add(WithDeviceDetails(device, output));
+            }
+            catch (IOException) { result.Add(device with { PhysicalId = null }); }
         }
         return result;
+    }
+    private static AdbDevice WithDeviceDetails(AdbDevice device, string output)
+    {
+        var fields = output.Split('\0', 3);
+        if (fields.Length != 3) return device with { PhysicalId = null };
+        var brand = DisplayField(fields[1]);
+        var name = DisplayField(fields[2]) ?? device.Description;
+        if (brand is not null && !name.Equals(brand, StringComparison.OrdinalIgnoreCase) &&
+            !name.StartsWith(brand + " ", StringComparison.OrdinalIgnoreCase))
+        {
+            if (brand == brand.ToLowerInvariant()) brand = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(brand);
+            name = name == device.Serial ? brand : $"{brand} {name}";
+        }
+        return device with { PhysicalId = PhysicalId(fields[0]), Description = name };
+    }
+    private static string? DisplayField(string input)
+    {
+        string value = string.Join(" ", input.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return value.Length is 0 or > 128 || value.ToLowerInvariant() is "null" or "unknown" || value.Any(char.IsControl)
+            ? null : value;
     }
     public static string? PhysicalId(string output)
     {
@@ -246,6 +284,7 @@ public sealed class AdbClient(string executable, IProcessRunner runner, TimeSpan
         {
             operation.ThrowIfCancellationRequested();
             try { return await ConnectWifiAsync(ip, port, operation).ConfigureAwait(false); }
+            catch (WifiRouteException) { throw; }
             catch (IOException) when (deadline.Elapsed < TimeSpan.FromSeconds(20)) { }
             catch (TimeoutException) when (deadline.Elapsed < TimeSpan.FromSeconds(20)) { }
             await Task.Delay(TimeSpan.FromSeconds(1), operation).ConfigureAwait(false);
