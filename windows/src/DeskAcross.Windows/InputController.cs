@@ -99,6 +99,11 @@ internal sealed class InputController : IInputController
         }
     }
 
+    private void BeginVisitIfNeeded()
+    {
+        int visit = Volatile.Read(ref visitVersion);
+        if (observedVisit != visit) { shortcuts.Reset(); altForwarded = false; observedVisit = visit; }
+    }
     private nint MouseHook(int code, nint wParam, nint lParam)
     {
         if (code < 0) return Native.CallNextHookEx(mouseHook, code, wParam, lParam);
@@ -113,6 +118,11 @@ internal sealed class InputController : IInputController
                 case 0x205: Command?.Invoke(settings.RightClickIsBack ? new(CommandKind.Key, Code: 4) : new(CommandKind.Button, Code: 2)); break;
                 case 0x207: Command?.Invoke(new(CommandKind.Button, Code: 4, Down: true)); break;
                 case 0x208: Command?.Invoke(new(CommandKind.Button, Code: 4)); break;
+                case 0x20B:
+                case 0x20C:
+                    BeginVisitIfNeeded();
+                    if (shortcuts.SideButton(data.Data, (int)wParam == 0x20B) is { } command) Command?.Invoke(command);
+                    break;
                 case 0x20A: Command?.Invoke(new(CommandKind.Scroll, Y: (short)(data.Data >> 16) / 120f)); break;
                 case 0x20E: Command?.Invoke(new(CommandKind.Scroll, X: (short)(data.Data >> 16) / 120f)); break;
             }
@@ -145,8 +155,7 @@ internal sealed class InputController : IInputController
             Release(); ReleaseRequested?.Invoke();
             return Native.CallNextHookEx(keyboardHook, code, wParam, lParam);
         }
-        int visit = Volatile.Read(ref visitVersion);
-        if (observedVisit != visit) { shortcuts.Reset(); altForwarded = false; observedVisit = visit; }
+        BeginVisitIfNeeded();
         var commands = new List<InputCommand>(2);
         bool routed = shortcuts.Route(data.Key, down, meta, composed, altForwarded, commands,
             KeyboardMap.Android(data.Key, data.Scan, data.Flags));

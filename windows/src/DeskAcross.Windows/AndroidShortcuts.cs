@@ -10,6 +10,24 @@ internal sealed class AndroidShortcuts
 
     public void Reset() { held.Clear(); switching = false; tabHeld = false; }
 
+    // WM_XBUTTONDOWN / UP carry XBUTTON1 or XBUTTON2 in the high word.
+    // Use the same ordered composition barrier as keyboard navigation.
+    internal InputCommand? SideButton(uint mouseData, bool down)
+    {
+        uint button = mouseData >> 16;
+        if (button is not (1 or 2)) return null;
+        uint key = 0x10000 + button; // Outside the Windows virtual-key range.
+        if (down)
+        {
+            if (held.ContainsKey(key)) return null;
+            int code = button == 1 ? 4 : 125; // Android BACK / FORWARD
+            held.Add(key, (code, ++nextId));
+            return new(CommandKind.Key, Code: code, Down: true, ShortcutId: nextId, ShortcutStart: true);
+        }
+        if (!held.Remove(key, out var press)) return null;
+        return new(CommandKind.Key, Code: press.Code, ShortcutId: press.Id);
+    }
+
     public bool Route(uint key, bool down, int meta, bool composed, bool altForwarded, List<InputCommand> result, int altAndroid = 0)
     {
         bool alt = (meta & 0x2) != 0;
