@@ -47,6 +47,13 @@ Record each extracted installer's SHA-256 as well. If the artifact has expired, 
 
 ## Evidence boundaries
 
+The Windows CI artifact includes `windows-automated-evidence.json`: checked-out commit, runner platform,
+test counts, x64 ZIP/installer SHA-256 digests, and the result of a fresh silent install and uninstall
+in an isolated Windows runner directory whose path contains spaces and Vietnamese characters. The
+smoke verifies the installed executable/JAR match the portable payload and that uninstall removes
+them. It does not launch DeskAcross, attach Android, test an upgrade from the historical installer,
+or exercise hooks, shortcuts, IME, SmartScreen, UAC, clipboard or display behavior.
+
 | Check | Where it runs | What it establishes |
 | --- | --- | --- |
 | Core regression tests | Mac or Windows | Packet bytes/parser, fake ADB, fake transport, timeouts and cleanup |
