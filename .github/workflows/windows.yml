@@ -60,6 +60,14 @@ jobs:
           "${env:ProgramFiles(x86)}\Inno Setup 6" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Package experimental x64 build and installer
         run: ./scripts/package.ps1 -ServerJar ./build/server/deskacross-server.jar -RequireInstaller
+      - name: Verify artifacts and smoke-test fresh install (no app launch)
+        run: |
+          python -B -m unittest discover -s scripts -p 'test_verify_windows_package.py'
+          if ($LASTEXITCODE) { throw 'Windows package verifier tests failed.' }
+          $source = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE) { throw 'Cannot identify source commit.' }
+          python ./scripts/verify_windows_package.py --source $source --smoke-install
+          if ($LASTEXITCODE) { throw 'Windows package verification failed.' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -71,4 +79,5 @@ jobs:
           path: |
             windows/build/DeskAcross-windows-x64.zip
             windows/build/DeskAcross-Setup-x64.exe
+            windows/build/windows-automated-evidence.json
           if-no-files-found: error
