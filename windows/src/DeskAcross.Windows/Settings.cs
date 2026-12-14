@@ -21,6 +21,7 @@ internal sealed record Settings
     public bool Enabled { get; init; } = true;
     public bool ComposedText { get; init; }
     public bool StartWithWindows { get; init; }
+    public string Appearance { get; init; } = "system";
     public string Language { get; init; } = "en";
 
     public void Validate()
