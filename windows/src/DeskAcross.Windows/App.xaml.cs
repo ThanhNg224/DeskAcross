@@ -31,6 +31,13 @@ public partial class App : Application
             var menu = new Forms.ContextMenuStrip();
             var open = menu.Items.Add(settings.Language == "vi" ? "Mở DeskAcross" : "Open DeskAcross");
             open.Click += (_, _) => ShowMain();
+            var phoneScreen = menu.Items.Add(settings.Language == "vi" ? "Mở màn hình điện thoại…" : "Open phone screen…");
+            phoneScreen.Enabled = false;
+            phoneScreen.Click += async (_, _) =>
+            {
+                try { await window.ShowPhoneScreenAsync(); }
+                catch (Exception error) { model.Report(error); ShowMain(); }
+            };
             var toggle = new Forms.ToolStripMenuItem(settings.Language == "vi" ? "Bật DeskAcross" : "Enable DeskAcross") { Checked = settings.Enabled };
             toggle.Click += async (_, _) =>
             {
@@ -45,6 +52,10 @@ public partial class App : Application
             model.Changed += () =>
             {
                 bool vi = model.Settings.Language == "vi";
+                phoneScreen.Enabled = model.Connected || model.PhoneScreenOpen;
+                phoneScreen.Text = model.PhoneScreenOpen
+                    ? (vi ? "Hiện màn hình điện thoại" : "Show phone screen")
+                    : (vi ? "Mở màn hình điện thoại…" : "Open phone screen…");
                 open.Text = vi ? "Mở DeskAcross" : "Open DeskAcross";
                 toggle.Text = vi ? "Bật DeskAcross" : "Enable DeskAcross"; toggle.Checked = model.Settings.Enabled;
                 restore.Text = vi ? "Trả điều khiển về PC" : "Return control to PC";

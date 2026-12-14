@@ -25,10 +25,19 @@ Quit DeskBridge from the tray before installing DeskAcross. Use the existing ins
 
 To replace a portable copy, turn off **Start with Windows** in DeskBridge and quit it before starting DeskAcross from a new folder.
 
+### Open the phone screen (optional)
+
+For a separate phone window, extract the [official Windows scrcpy archive](https://github.com/Genymobile/scrcpy/blob/master/doc/windows.md) intact. After connecting the phone, choose **Open phone screen** in Connection or the tray and select that installation's `scrcpy.exe`. The selection lasts until you quit. This option runs a program you choose: only use a trusted installation. No scrcpy files are downloaded or bundled by DeskAcross for Windows.
+
+The helper uses the active USB or Wi-Fi transport and DeskAcross's ADB, with audio and automatic clipboard sync off. Choose **Show phone screen** to return to it. Screen-edge handoff pauses until the helper exits. Close its window or choose **Close phone screen** to return to edge control. Changing the device or transport, disconnecting and quitting also stop the owned helper. This flow still needs interactive Windows and Android verification.
+
+The device picker uses Android's configured name and manufacturer when available, falling back to the model or serial. Friendly names are not used to verify a matching phone.
+
 ### Android keyboard shortcuts
 
 While controlling Android, use these shortcuts:
 
+- Mouse side buttons X1 / X2: Back / Forward. As with keyboard navigation, committed composition text goes first.
 - `Alt+H`: Home
 - `Alt+B`: Back
 - `Alt+R`: Recent apps
@@ -59,6 +68,8 @@ Clipboard sharing is text only and happens at visit boundaries. It can be disabl
 ### Wi-Fi
 
 Enable **Automatically prepare Wi-Fi** to prepare a second connection for an authorized USB phone. DeskAcross keeps the selected transport and reuses a connected, paired Wireless Debugging transport or an existing TCP listener when available. Otherwise it enables legacy ADB TCP/IP, which is not encrypted; use a trusted network. Enabling TCP can briefly restart Android debugging and interrupt the USB session. DeskAcross tries a limited number of times and does not restart the shared host ADB server.
+
+If ADB reports **No route to host**, automatic preparation stops immediately rather than repeatedly restarting or retrying. Check both devices are on the same network and choose **Retry Wi-Fi** when ready. A working USB transport remains selected.
 
 For paired Wireless Debugging, perform pairing outside DeskAcross, then enter the phone's IPv4 address and **connection** port if it does not connect automatically. The pairing port can differ. Disconnect Wi-Fi removes only the selected ADB endpoint; neither disconnecting nor turning off automatic preparation disables a network listener already running on the phone. If preparation fails, **Retry Wi-Fi** tries again; **Restart ADB** asks before interrupting other applications that use the shared server.
 

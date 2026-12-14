@@ -9,6 +9,10 @@ internal sealed class AppModel : IAsyncDisposable
 {
     private readonly Dispatcher dispatcher;
     private readonly IInputController input;
+    private readonly Func<string, string, string, IPhoneScreen> startScreen;
+    private IPhoneScreen? screen;
+    private bool closingScreen;
+    public bool PhoneScreenOpen => screen is not null;
     private readonly Func<string, AdbClient> makeAdb;
     private readonly Func<AdbClient, DeviceSession> makeSession;
     private readonly string serverJar;
@@ -47,11 +51,12 @@ internal sealed class AppModel : IAsyncDisposable
     public string Status { get; private set; } = "Starting";
     public string? Error { get; private set; }
     public string? AutoWifiStatus { get; private set; }
+    public bool WifiRouteUnavailable => AutoWifiStatus == "No route to host";
     public bool AutoWifiInProgress { get; private set; }
     public bool CanResumeAutoWifi => Settings.AutoPrepareWifi && !AutoWifiInProgress && selectedPhysicalId is not null &&
         (Settings.AutoWifiSuppressedPhysicalId == "*" || Settings.AutoWifiSuppressedPhysicalId == selectedPhysicalId) &&
         SelectedSerial is { } serial && !AdbClient.IsWirelessSerial(serial);
-    internal bool InputAvailableDuringWork => !operations.Busy || (AutoWifiInProgress && autoWifiAllowsEntry);
+    internal bool InputAvailableDuringWork => !PhoneScreenOpen && (!operations.Busy || (AutoWifiInProgress && autoWifiAllowsEntry));
     public bool Connected => session?.Connected == true && sessionSerial == SelectedSerial;
     private string? sessionSerial;
     private string? selectedPhysicalId;
@@ -63,8 +68,9 @@ internal sealed class AppModel : IAsyncDisposable
 
     internal AppModel(Settings settings, IInputController input, Func<string, AdbClient> makeAdb,
         Func<AdbClient, DeviceSession> makeSession, string serverJar, Dispatcher dispatcher,
-        Action<Settings>? saveSelection = null)
+        Action<Settings>? saveSelection = null, Func<string, string, string, IPhoneScreen>? startScreen = null)
     {
+        this.startScreen = startScreen ?? PhoneScreen.Start;
         this.input = input; this.makeAdb = makeAdb; this.makeSession = makeSession;
         this.serverJar = serverJar; this.dispatcher = dispatcher;
         this.saveSelection = saveSelection ?? SettingsStore.Save;
@@ -73,7 +79,7 @@ internal sealed class AppModel : IAsyncDisposable
         selectedPhysicalId = settings.PreferredPhysicalId;
         input.Crossing += (display, point) =>
         {
-            if (!Connected) { input.CancelCrossing(); return; }
+            if (!Connected || PhoneScreenOpen) { input.CancelCrossing(); return; }
             dispatcher.BeginInvoke(() => { enterVisit = EnterAsync(display, point); });
         };
         input.Command += Queue;
@@ -119,6 +125,69 @@ internal sealed class AppModel : IAsyncDisposable
         }
         finally { Notify(); }
     }
+    public Task OpenPhoneScreenAsync(string executable)
+    {
+        if (screen is not null)
+        {
+            if (!closingScreen) screen.Activate();
+            return Task.CompletedTask;
+        }
+        if (!Connected || SelectedSerial is not { } serial || pendingDeviceIdentity is not null)
+            throw new InvalidOperationException("Connect a phone before opening its screen.");
+        var active = session;
+        ReturnLocal();
+        return RunConnectionAsync(async ct =>
+        {
+            await enterVisit;
+            await releaseVisit;
+            ct.ThrowIfCancellationRequested();
+            // Recheck the exact transport rather than allowing the helper to pick a device.
+            var adb = makeAdb(Settings.AdbPath);
+            var devices = await adb.ListDevicesAsync(ct);
+            var match = devices.FirstOrDefault(d => d.Serial == serial && d.State == "device");
+            if (match is null) throw new IOException("The selected phone is no longer available.");
+            var phone = (await adb.ReadDeviceIdentitiesAsync([match], ct))[0];
+            ct.ThrowIfCancellationRequested();
+            if (disposing || !Connected || session != active || SelectedSerial != serial ||
+                (selectedPhysicalId is not null && selectedPhysicalId != phone.PhysicalId))
+                throw new IOException("The selected phone changed. Check your connection.");
+            screen = startScreen(executable, Settings.AdbPath, serial);
+            Error = null;
+            Status = "Connected";
+            closingScreen = false;
+            _ = ObservePhoneScreenAsync(screen);
+        });
+    }
+
+    private async Task ObservePhoneScreenAsync(IPhoneScreen current)
+    {
+        try
+        {
+            int exit = await current.Exit;
+            if (exit != 0 && !closingScreen && !disposing && screen == current)
+                Report(new IOException("Phone screen closed unexpectedly. Check scrcpy and the phone connection."));
+        }
+        catch (Exception e) { if (!disposing && screen == current) Report(e); }
+        finally
+        {
+            // Only this instance can release edge control; a stale exit cannot close a new window.
+            if (screen == current) { screen = null; closingScreen = false; Notify(); }
+            current.Dispose();
+        }
+    }
+
+    public async Task ClosePhoneScreenAsync()
+    {
+        if (screen is not { } current) return;
+        closingScreen = true;
+        try { await current.StopAsync(); }
+        finally
+        {
+            if (screen == current && current.Exit.IsCompleted) { screen = null; closingScreen = false; Notify(); }
+            else if (screen == current) closingScreen = false;
+        }
+    }
+
     public Task RefreshAsync() => RunConnectionAsync(RefreshCoreAsync, supersede: false);
     private async Task RefreshCoreAsync(CancellationToken ct)
     {
@@ -168,7 +237,7 @@ internal sealed class AppModel : IAsyncDisposable
         if (Settings.AutoPrepareWifi && Settings.Enabled && nextAttempt != DateTimeOffset.MaxValue && verified &&
             selected is not null && !AdbClient.IsWirelessSerial(selected.Serial) && selectedPhysicalId is not null &&
             Settings.AutoWifiSuppressedPhysicalId != "*" && Settings.AutoWifiSuppressedPhysicalId != selectedPhysicalId &&
-            !hasWifi && !Remote && session?.Remote != true && !entering)
+            !hasWifi && !PhoneScreenOpen && !Remote && session?.Remote != true && !entering)
         {
             if (autoWifiAttemptSerial != selected.Serial) { autoWifiAttemptSerial = selected.Serial; autoWifiAttempts = 0; autoWifiRetryAfter = DateTimeOffset.MinValue; }
             if (autoWifiAttempts < 3 && DateTimeOffset.UtcNow >= autoWifiRetryAfter)
@@ -194,6 +263,13 @@ internal sealed class AppModel : IAsyncDisposable
                     AppLog.Write("automatic-wifi-prepared");
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (WifiRouteException e)
+                {
+                    // This isn't a listener-startup race. Pause until the user retries.
+                    autoWifiAttempts = 3;
+                    AutoWifiStatus = "No route to host";
+                    AppLog.Write("wifi-route-unavailable", e);
+                }
                 catch (Exception e)
                 {
                     AutoWifiStatus = "Wi-Fi could not be prepared";
@@ -233,7 +309,7 @@ internal sealed class AppModel : IAsyncDisposable
     {
         if (serial == SelectedSerial) return Task.CompletedTask;
         SelectedPhoneTransports = []; SelectedHasBothTransports = false;
-        AutoWifiStatus = null;
+        AutoWifiStatus = null; autoWifiAttemptSerial = null;
         SelectedSerial = serial; selectedPhysicalId = null; pendingDeviceIdentity = null; nextAttempt = DateTimeOffset.MinValue;
         ReturnLocal(); Notify();
         return RunConnectionAsync(async ct => { await DisconnectCoreAsync(); ct.ThrowIfCancellationRequested(); await RefreshCoreAsync(ct); });
@@ -324,10 +400,11 @@ internal sealed class AppModel : IAsyncDisposable
             try { System.Windows.Clipboard.SetText(text); }
             catch (ExternalException e) { Report(e); }
         });
-        active.Ended += _ => dispatcher.BeginInvoke(() =>
+        active.Ended += reason => dispatcher.BeginInvoke(() =>
         {
             if (session != active) return;
             RestoreLocal(); Status = "Disconnected"; Notify();
+            _ = StopScreenOnLossAsync();
         });
         try
         {
@@ -493,9 +570,15 @@ internal sealed class AppModel : IAsyncDisposable
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
     }
 
+    private async Task StopScreenOnLossAsync()
+    {
+        try { await ClosePhoneScreenAsync(); }
+        catch (Exception e) { Report(e); }
+    }
     private async Task DisconnectCoreAsync()
     {
         ReturnLocal();
+        await ClosePhoneScreenAsync();
         await enterVisit;
         await releaseVisit;
         var active = session; session = null; sessionSerial = null;
@@ -593,6 +676,7 @@ internal sealed class AppModel : IAsyncDisposable
         operations.Cancel();
         try { await operations.Completion; } catch { /* The request's caller reports failures. */ }
         await enterVisit;
+        await StopScreenOnLossAsync();
         // Keep the input pump alive until any ordered TEXT/LEAVE has finished.
         // DisconnectCoreAsync may itself be waiting for this completion.
         await releaseVisit;

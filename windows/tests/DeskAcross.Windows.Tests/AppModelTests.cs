@@ -125,6 +125,30 @@ public sealed class AppModelTests
     });
 
     [Fact]
+    public void NoRouteWaitsForUserRetryWithoutDroppingUsb() => Sta(async () =>
+    {
+        await using var app = new Harness();
+        app.Runner.Devices = "A device";
+        app.Runner.Identities["A"] = app.Runner.Identities["10.0.0.2:5555"] = "PHONE-123";
+        app.Runner.NoRoute = true;
+        await app.Model.ConnectAsync();
+        await app.Model.SetAutoWifiAsync(true);
+        await app.Model.RefreshAsync();
+        Assert.True(app.Model.WifiRouteUnavailable);
+        Assert.Equal(1, app.Runner.WifiConnects);
+        await app.Model.RestartAdbAsync();
+        Assert.Equal(0, app.Runner.ServerRestartCalls);
+        Assert.True(app.Model.Connected);
+        app.Runner.NoRoute = false;
+        app.Runner.AutoAttachWifi = true;
+        await app.Model.RetryAutoWifiAsync();
+        Assert.Equal(2, app.Runner.WifiConnects);
+        Assert.True(app.Model.SelectedHasBothTransports);
+        Assert.False(app.Model.WifiRouteUnavailable);
+        Assert.Single(app.Launched);
+    });
+
+    [Fact]
     public void AutoWifiFailureDoesNotRestartSharedAdbServer() => Sta(async () =>
     {
         await using var app = new Harness();
@@ -279,6 +303,109 @@ public sealed class AppModelTests
         Assert.True(app.Backends[0].Lease.Disposed);
     });
 
+    [Fact]
+    public void ScreenLaunchUsesPinnedTransportAndNoClipboardSync()
+    {
+        var info = PhoneScreen.Configuration(@"C:\Program Files\scrcpy\scrcpy.exe",
+            @"C:\Android Tools\adb.exe", "10.0.0.2:5555");
+        Assert.False(info.UseShellExecute);
+        Assert.Equal(@"C:\Android Tools\adb.exe", info.Environment["ADB"]);
+        Assert.Contains("--serial=10.0.0.2:5555", info.ArgumentList);
+        Assert.Contains("--no-clipboard-autosync", info.ArgumentList);
+        Assert.Contains("--no-audio", info.ArgumentList);
+        Assert.Throws<ArgumentException>(() => PhoneScreen.Configuration("scrcpy.exe", "adb", "A"));
+        Assert.Throws<ArgumentException>(() => PhoneScreen.Configuration(@"C:\tools\other.exe", "adb", "A"));
+    }
+
+    [Fact]
+    public void OnePhoneWindowPausesEdgesAndRestoresAfterProcessExit() => Sta(async () =>
+    {
+        await using var app = new Harness();
+        await app.Model.ConnectAsync();
+        await app.Model.OpenPhoneScreenAsync("scrcpy");
+        var screen = Assert.Single(app.Screens);
+        Assert.Equal("A", screen.Serial);
+        Assert.False(app.Model.InputAvailableDuringWork);
+        await app.Model.OpenPhoneScreenAsync("scrcpy");
+        Assert.Single(app.Screens);
+        Assert.Equal(1, screen.Activations);
+        screen.Finish(0);
+        await screen.Disposed.Task;
+        Assert.False(app.Model.PhoneScreenOpen);
+        Assert.True(app.Model.InputAvailableDuringWork);
+        Assert.True(app.Model.Connected);
+        Assert.Null(app.Model.Error);
+    });
+
+    [Fact]
+    public void SlowScreenCloseHoldsEdgesAndSelectionUntilExit() => Sta(async () =>
+    {
+        await using var app = new Harness();
+        await app.Model.ConnectAsync();
+        await app.Model.OpenPhoneScreenAsync("scrcpy");
+        var screen = Assert.Single(app.Screens);
+        screen.Slow = true;
+        var change = app.Model.SelectDeviceAsync("B");
+        Assert.True(screen.Stopping);
+        Assert.False(app.Model.InputAvailableDuringWork);
+        Assert.Single(app.Launched);
+        screen.Finish(0);
+        await change;
+        Assert.Equal(new[] { "A", "B" }, app.Launched);
+        Assert.False(app.Model.PhoneScreenOpen);
+        Assert.True(app.Model.InputAvailableDuringWork);
+    });
+
+    [Fact]
+    public void ScreenRejectsReusedEndpointAndDoesNotChangePinnedIdentity() => Sta(async () =>
+    {
+        await using var app = new Harness();
+        app.Runner.Identities["A"] = "PHONE-123";
+        await app.Model.ConnectAsync();
+        app.Runner.Identities["A"] = "PHONE-456";
+        await app.Model.OpenPhoneScreenAsync("scrcpy");
+        Assert.Empty(app.Screens);
+        Assert.Equal(AdbClient.PhysicalId("PHONE-123"), app.Model.Settings.PreferredPhysicalId);
+        Assert.NotNull(app.Model.Error);
+    });
+
+    [Fact]
+    public void ScreenFailureRestoresEdgeControlAndQuitStopsOnlyOwnedWindow() => Sta(async () =>
+    {
+        await using var app = new Harness();
+        await app.Model.ConnectAsync();
+        await app.Model.OpenPhoneScreenAsync("scrcpy");
+        var first = Assert.Single(app.Screens);
+        first.Finish(1);
+        await first.Disposed.Task;
+        Assert.True(app.Model.InputAvailableDuringWork);
+        Assert.NotNull(app.Model.Error);
+        await app.Model.OpenPhoneScreenAsync("scrcpy");
+        await app.Model.DisposeAsync();
+        Assert.False(first.Stopping);
+        Assert.True(app.Screens[1].Stopping);
+        Assert.False(app.Model.PhoneScreenOpen);
+    });
+
+    private sealed class FakeScreen(string serial) : IPhoneScreen
+    {
+        private readonly TaskCompletionSource<int> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string Serial => serial;
+        public readonly TaskCompletionSource Disposed = Signal();
+        public bool Stopping, Slow;
+        public int Activations;
+        public Task<int> Exit => done.Task;
+        public void Activate() => Activations++;
+        public void Finish(int code) => done.TrySetResult(code);
+        public Task StopAsync()
+        {
+            Stopping = true;
+            if (!Slow) Finish(0);
+            return Exit;
+        }
+        public void Dispose() => Disposed.TrySetResult();
+    }
+
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static void Sta(Func<Task> test)
     {
@@ -303,6 +430,7 @@ public sealed class AppModelTests
     {
         private readonly string jar = Path.GetTempFileName();
         public readonly Runner Runner = new();
+        public readonly List<FakeScreen> Screens = [];
         public readonly List<Backend> Backends = [];
         public readonly List<string> Launched = [];
         public Backend? NextBackend;
@@ -315,7 +443,12 @@ public sealed class AppModelTests
                 var backend = NextBackend ?? new Backend(); NextBackend = null;
                 backend.OnLaunch = Launched.Add; Backends.Add(backend);
                 return LastSession = new DeviceSession(backend, options: new() { HeartbeatInterval = TimeSpan.FromMinutes(1) });
-            }, jar, Dispatcher.CurrentDispatcher, _ => { });
+            }, jar, Dispatcher.CurrentDispatcher, _ => { }, (_, _, serial) =>
+            {
+                var screen = new FakeScreen(serial);
+                Screens.Add(screen);
+                return screen;
+            });
         }
         public async ValueTask DisposeAsync() { try { await Model.DisposeAsync(); } finally { File.Delete(jar); } }
     }
@@ -339,7 +472,7 @@ public sealed class AppModelTests
         public int ListCalls;
         public int WifiConnects;
         public bool AutoAttachWifi;
-        public bool NoWifi;
+        public bool NoWifi, NoRoute;
         public int ServerRestartCalls;
         public readonly Dictionary<string, string> Identities = [];
         public TaskCompletionSource? WifiGate;
@@ -351,11 +484,14 @@ public sealed class AppModelTests
                 WifiConnects++;
                 WifiStarted.TrySetResult();
                 if (WifiGate is not null) await WifiGate.Task; // Deliberately late success after cancellation.
+                if (NoRoute) return new(1, "", RouteUnavailable: true);
                 if (AutoAttachWifi) Devices = "A device\n10.0.0.2:5555 device";
                 return new(0, "connected to 10.0.0.2:5555");
             }
             ct.ThrowIfCancellationRequested();
             if (arguments[0] is "kill-server" or "start-server") { ServerRestartCalls++; return new(0, ""); }
+            if (arguments is ["-s", var serial, "shell", var script] && script.Contains("getprop ro.serialno"))
+                return new(0, Identities.GetValueOrDefault(serial, "") + "\0\0");
             if (arguments[0] == "-s" && arguments.Count > 4 && arguments[2] == "shell")
             {
                 if (arguments[3] == "ip") return new(0, NoWifi ? "" : "default dev wlan0 src 10.0.0.2");

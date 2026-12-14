@@ -6,6 +6,29 @@ namespace DeskAcross.Core.Tests;
 public sealed class AndroidShortcutTests
 {
     [Theory]
+    [InlineData(1u, 4)]
+    [InlineData(2u, 125)]
+    public void MouseNavigationUsesPairedShortcutAndCompositionBarrier(uint button, int code)
+    {
+        var router = new AndroidShortcuts();
+        uint data = (button << 16) | 8;
+        Assert.Null(router.SideButton(data, false));
+        var down = Assert.IsType<InputCommand>(router.SideButton(data, true));
+        Assert.Equal(CommandKind.Key, down.Kind);
+        Assert.Equal(code, down.Code);
+        Assert.True(down.Down && down.ShortcutStart && down.ShortcutId != 0);
+        Assert.Null(router.SideButton(data, true));
+        var up = Assert.IsType<InputCommand>(router.SideButton(data, false));
+        Assert.Equal(code, up.Code);
+        Assert.Equal(down.ShortcutId, up.ShortcutId);
+        Assert.False(up.Down || up.ShortcutStart);
+        Assert.Null(router.SideButton(3u << 16, true));
+        Assert.NotNull(router.SideButton(data, true));
+        router.Reset();
+        Assert.Null(router.SideButton(data, false));
+    }
+
+    [Theory]
     [InlineData(0x48u, 3)] [InlineData(0x42u, 4)] [InlineData(0x52u, 187)]
     [InlineData(0x4Cu, 223)] [InlineData(0x26u, 24)] [InlineData(0x28u, 25)]
     [InlineData(0x27u, 221)] [InlineData(0x25u, 220)] [InlineData(0x4Eu, 83)]

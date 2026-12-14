@@ -10,7 +10,7 @@ using DeskAcross.Core;
 
 namespace DeskAcross.Windows;
 
-internal sealed class MainWindow : Window
+internal sealed partial class MainWindow : Window
 {
     private readonly AppModel model;
     private readonly TextBlock status = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -187,6 +187,7 @@ internal sealed class MainWindow : Window
         Check(phone, enabled, "Enable DeskAcross", "Bật DeskAcross");
         phone.Children.Add(Field("Android device", "Thiết bị Android", device));
         phone.Children.Add(transportPanel);
+        phone.Children.Add(PhoneScreenControls());
         var connectionActions = new WrapPanel();
         connectionActions.Children.Add(Button("Connect", "Kết nối", model.ConnectAsync));
         connectionActions.Children.Add(Button("Disconnect", "Ngắt kết nối", model.DisconnectAsync));
@@ -306,6 +307,7 @@ internal sealed class MainWindow : Window
         shortcuts.Children.Add(Group("Android navigation", "Điều hướng Android", ShortcutRows(
             ("Home", "Màn hình chính", "Alt+H"), ("Back", "Quay lại", "Alt+B"),
             ("Recent apps", "Ứng dụng gần đây", "Alt+R"), ("Switch apps", "Chuyển ứng dụng", "Alt+Tab"),
+            ("Back / Forward (mouse)", "Quay lại / Tiến (chuột)", "X1 / X2"),
             ("Notifications", "Thông báo", "Alt+N"))));
         shortcuts.Children.Add(Group("Screen", "Màn hình", ShortcutRows(
             ("Sleep screen", "Tắt màn hình", "Alt+L"), ("Brightness", "Độ sáng", "Alt+←/→"))));
@@ -474,11 +476,12 @@ internal sealed class MainWindow : Window
         if (useDetectedDevice is not null) useDetectedDevice.Visibility = model.DetectedDifferentDevice ? Visibility.Visible : Visibility.Collapsed;
         bool selectedWifi = model.SelectedSerial is { } selected && AdbClient.IsWirelessSerial(selected);
         if (disconnectWifiButton is not null) disconnectWifiButton.Visibility = selectedWifi ? Visibility.Visible : Visibility.Collapsed;
-        if (retryAutoWifiButton is not null) retryAutoWifiButton.Visibility = model.AutoWifiStatus == "Wi-Fi could not be prepared" && !model.AutoWifiInProgress ? Visibility.Visible : Visibility.Collapsed;
+        if (retryAutoWifiButton is not null) retryAutoWifiButton.Visibility = (model.WifiRouteUnavailable || model.AutoWifiStatus == "Wi-Fi could not be prepared") && !model.AutoWifiInProgress ? Visibility.Visible : Visibility.Collapsed;
         if (resumeAutoWifiButton is not null) resumeAutoWifiButton.Visibility = model.CanResumeAutoWifi ? Visibility.Visible : Visibility.Collapsed;
         if (restartAdbButton is not null) restartAdbButton.Visibility = model.AutoWifiStatus == "Wi-Fi could not be prepared" && !model.AutoWifiInProgress ? Visibility.Visible : Visibility.Collapsed;
         autoWifiStatus.Text = model.AutoWifiStatus switch
         {
+            "No route to host" => T("No route to host. Check that both devices are on the same network, then retry Wi-Fi.", "Không có đường kết nối. Kiểm tra hai thiết bị cùng mạng rồi thử lại Wi-Fi."),
             "Preparing Wi-Fi" => T("Preparing Wi-Fi…", "Đang chuẩn bị Wi-Fi…"),
             "Wi-Fi could not be prepared" => T("Wi-Fi could not be prepared. Check the phone and network.", "Không thể chuẩn bị Wi-Fi. Hãy kiểm tra điện thoại và mạng."),
             "Wi-Fi will be prepared after control returns" => T("Wi-Fi will be prepared after control returns to the PC.", "Wi-Fi sẽ được chuẩn bị sau khi trả điều khiển về PC."),
