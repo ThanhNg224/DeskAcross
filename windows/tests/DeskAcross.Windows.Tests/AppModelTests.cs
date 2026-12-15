@@ -133,6 +133,28 @@ public sealed partial class AppModelTests
     });
 
     [Fact]
+    public void ConnectedRefreshSkipsRedundantIdentityShellCallsWhenUnchanged() => Sta(async () =>
+    {
+        await using var app = new Harness();
+        app.Runner.Devices = "A device";
+        app.Runner.Identities["A"] = "PHONE-123";
+        await app.Model.RefreshAsync();
+        Assert.True(app.Model.Connected);
+        int initialIdentityCalls = app.Runner.IdentityCalls;
+        Assert.Equal(1, initialIdentityCalls);
+
+        await app.Model.RefreshAsync();
+        Assert.True(app.Model.Connected);
+        Assert.Equal(initialIdentityCalls, app.Runner.IdentityCalls);
+
+        // Changing device topology invalidates the raw-device key and reads identities again.
+        app.Runner.Devices = "A device\nB device";
+        app.Runner.Identities["B"] = "OTHER-456";
+        await app.Model.RefreshAsync();
+        Assert.True(app.Runner.IdentityCalls > initialIdentityCalls);
+    });
+
+    [Fact]
     public void AutoWifiWaitsWhilePhoneIsControlled() => Sta(async () =>
     {
         await using var app = new Harness();
@@ -460,6 +482,7 @@ public sealed partial class AppModelTests
         public AppModel Model { get; }
         public Harness()
         {
+            AppLog.DirectoryOverride = Path.Combine(Path.GetTempPath(), "deskacross-test-logs");
             Model = new(new Settings { PreferredSerial = "A" }, new Input(), path => new AdbClient(path, Runner), _ =>
             {
                 var backend = NextBackend ?? new Backend(); NextBackend = null;
@@ -492,6 +515,7 @@ public sealed partial class AppModelTests
     {
         public string Devices = "A device\nB device";
         public int ListCalls;
+        public int IdentityCalls;
         public int WifiConnects;
         public bool AutoAttachWifi;
         public bool NoWifi, NoRoute;
@@ -520,7 +544,10 @@ public sealed partial class AppModelTests
             ct.ThrowIfCancellationRequested();
             if (arguments[0] is "kill-server" or "start-server") { ServerRestartCalls++; return new(0, ""); }
             if (arguments is ["-s", var serial, "shell", var script] && script.Contains("getprop ro.serialno"))
+            {
+                IdentityCalls++;
                 return new(0, Identities.GetValueOrDefault(serial, "") + "\0\0");
+            }
             if (arguments[0] == "-s" && arguments.Count > 4 && arguments[2] == "shell")
             {
                 if (arguments[3] == "ip") return new(0, NoWifi ? "" : "default dev wlan0 src 10.0.0.2");

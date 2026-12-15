@@ -61,6 +61,10 @@ internal sealed class AppModel : IAsyncDisposable
     private string? sessionSerial;
     private string? selectedPhysicalId;
     private string? pendingDeviceIdentity;
+    private string? lastRawDevicesKey;
+    private IReadOnlyList<AdbDevice>? cachedDevices;
+    private DateTimeOffset lastIdentityReadUtc = DateTimeOffset.MinValue;
+    private void InvalidateIdentityCache() { lastRawDevicesKey = null; cachedDevices = null; lastIdentityReadUtc = DateTimeOffset.MinValue; }
     public bool Remote => input.Remote;
     public event Action? Changed;
     public AppModel(Settings settings) : this(settings, new InputController(), ManagedAdb.Client, adb => new DeviceSession(adb),
@@ -199,8 +203,21 @@ internal sealed class AppModel : IAsyncDisposable
         var rawDevices = await adb.ListDevicesAsync(ct);
         ct.ThrowIfCancellationRequested();
         if (session is not null && !rawDevices.Any(d => d.Serial == sessionSerial && d.State == "device")) ReturnLocal();
-        var devices = await adb.ReadDeviceIdentitiesAsync(rawDevices, ct);
-        ct.ThrowIfCancellationRequested();
+        var rawKey = string.Join('\n', rawDevices.Select(d => $"{d.Serial}|{d.State}"));
+        var now = DateTimeOffset.UtcNow;
+        IReadOnlyList<AdbDevice> devices;
+        if (Connected && !PhoneScreenOpen && cachedDevices is not null && rawKey == lastRawDevicesKey && (now - lastIdentityReadUtc) < TimeSpan.FromSeconds(15))
+        {
+            devices = cachedDevices;
+        }
+        else
+        {
+            devices = await adb.ReadDeviceIdentitiesAsync(rawDevices, ct);
+            ct.ThrowIfCancellationRequested();
+            lastRawDevicesKey = rawKey;
+            cachedDevices = devices;
+            lastIdentityReadUtc = DateTimeOffset.UtcNow;
+        }
         var phones = AdbClient.GroupPhones(devices, SelectedSerial);
         if (SelectedSerial is null && phones.Count == 1) SelectedSerial = phones[0].Serial;
         var selected = devices.FirstOrDefault(d => d.Serial == SelectedSerial && d.State == "device");
@@ -319,6 +336,7 @@ internal sealed class AppModel : IAsyncDisposable
     public Task SelectDeviceAsync(string? serial)
     {
         if (serial == SelectedSerial) return Task.CompletedTask;
+        InvalidateIdentityCache();
         SelectedPhoneTransports = []; SelectedHasBothTransports = false;
         AutoWifiStatus = null; autoWifiAttemptSerial = null;
         SelectedSerial = serial; selectedPhysicalId = null; pendingDeviceIdentity = null; nextAttempt = DateTimeOffset.MinValue;
@@ -357,6 +375,7 @@ internal sealed class AppModel : IAsyncDisposable
         return RunConnectionAsync(async ct =>
         {
             await DisconnectCoreAsync(); ct.ThrowIfCancellationRequested();
+            InvalidateIdentityCache();
             Status = "Restarting ADB"; Notify();
             await makeAdb(Settings.AdbPath).RestartServerAsync(ct);
             ct.ThrowIfCancellationRequested();
@@ -371,6 +390,7 @@ internal sealed class AppModel : IAsyncDisposable
             SelectedPhoneTransports.Any(d => d.PhysicalId != selectedPhysicalId) ||
             !SelectedPhoneTransports.Any(d => d.Serial == SelectedSerial) ||
             !SelectedPhoneTransports.Any(d => d.Serial == serial && d.State == "device")) return Task.CompletedTask;
+        InvalidateIdentityCache();
         SelectedSerial = serial; pendingDeviceIdentity = null; nextAttempt = DateTimeOffset.MinValue;
         Status = "Connecting"; Error = null;
         ReturnLocal(); Notify();
@@ -379,6 +399,7 @@ internal sealed class AppModel : IAsyncDisposable
     public Task UseDetectedDeviceAsync(string serial, string identity)
     {
         if (SelectedSerial != serial || pendingDeviceIdentity != identity) return Task.CompletedTask;
+        InvalidateIdentityCache();
         selectedPhysicalId = identity; pendingDeviceIdentity = null; nextAttempt = DateTimeOffset.MinValue;
         ReturnLocal();
         return RunConnectionAsync(async ct => { await DisconnectCoreAsync(); ct.ThrowIfCancellationRequested(); await RefreshCoreAsync(ct); });
@@ -386,6 +407,7 @@ internal sealed class AppModel : IAsyncDisposable
     public Task ConnectAsync() => RunConnectionAsync(async ct =>
     {
         if (Connected) return;
+        InvalidateIdentityCache();
         nextAttempt = DateTimeOffset.MinValue;
         await DisconnectCoreAsync(); ct.ThrowIfCancellationRequested();
         await RefreshCoreAsync(ct);
@@ -602,7 +624,7 @@ internal sealed class AppModel : IAsyncDisposable
     public Task DisconnectAsync()
     {
         // Release local input synchronously, even when an ADB command is still stopping.
-        ReturnLocal(); nextAttempt = DateTimeOffset.MaxValue;
+        ReturnLocal(); InvalidateIdentityCache(); nextAttempt = DateTimeOffset.MaxValue;
         return RunConnectionAsync(_ => DisconnectCoreAsync());
     }
     public Task ApplyAsync(Settings value)
@@ -617,6 +639,7 @@ internal sealed class AppModel : IAsyncDisposable
             Settings = value; SelectedSerial = value.PreferredSerial; selectedPhysicalId = value.PreferredPhysicalId;
             input.Configure(value, DesktopGeometry.Read());
             nextAttempt = DateTimeOffset.MinValue;
+            InvalidateIdentityCache();
             await RefreshCoreAsync(ct);
         });
     }
@@ -632,6 +655,7 @@ internal sealed class AppModel : IAsyncDisposable
             ct.ThrowIfCancellationRequested(); SelectedSerial = serial; selectedPhysicalId = null;
             Settings = Settings with { AutoWifiSuppressedPhysicalId = null };
             nextAttempt = DateTimeOffset.MinValue;
+            InvalidateIdentityCache();
             await RefreshCoreAsync(ct);
         });
     }
@@ -646,6 +670,7 @@ internal sealed class AppModel : IAsyncDisposable
             var endpoint = await makeAdb(Settings.AdbPath).SwitchToWifiAsync(serial, ct);
             ct.ThrowIfCancellationRequested(); SelectedSerial = endpoint;
             nextAttempt = DateTimeOffset.MinValue;
+            InvalidateIdentityCache();
             await RefreshCoreAsync(ct);
         });
     }
@@ -656,7 +681,7 @@ internal sealed class AppModel : IAsyncDisposable
         Settings = Settings with { AutoWifiSuppressedPhysicalId = selectedPhysicalId ?? "*" };
         saveSelection(Settings);
         AutoWifiStatus = null;
-        ReturnLocal(); nextAttempt = DateTimeOffset.MaxValue;
+        ReturnLocal(); InvalidateIdentityCache(); nextAttempt = DateTimeOffset.MaxValue;
         return RunConnectionAsync(async ct =>
         {
             await DisconnectCoreAsync(); ct.ThrowIfCancellationRequested();

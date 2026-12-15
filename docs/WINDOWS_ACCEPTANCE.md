@@ -136,3 +136,15 @@ Each defect needs source/artifact, environment, reproducible steps, expected/act
 - [ ] Publication separately requested. No release is created by checks or packaging scripts.
 
 The [Windows P3 milestone](https://github.com/ThanhNg224/DeskAcross/milestone/3) stays open until these gates have evidence.
+
+## Verified release record: `windows-v1.0.0` (2026-12-15)
+
+- **Release tag & URL:** [`windows-v1.0.0`](https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0) (official Windows 1.0.0 release; macOS `v1.6.0` remains `Latest`).
+- **Release candidate commit:** `6ae49579da4baacf6823afc02dcd03316251a364` (Windows CI run [`49519158710`](https://github.com/ThanhNg224/DeskAcross/actions/runs/49519158710) passed).
+- **Automated suite on `6ae49579da4baacf6823afc02dcd03316251a364`:** `windows/scripts/check.ps1` passed with 0 warnings and 0 errors (`105` `DeskAcross.Core.Tests` + `63` `DeskAcross.Windows.Tests`; follow-up polish adds 1 caching regression test for `64` `DeskAcross.Windows.Tests`); `verify_windows_package.py` + `test_verify_windows_package.py` (`5/5`) passed.
+- **Physical device USB smoke (`windows/scripts/device-smoke.ps1`):** Passed on Windows 11 x64 with OPPO `CPH2237` (`SCRGVSUOSCJB7LJZ`, Android 13, `1080x2400`) — `protocol-smoke-pass`, `HandshakeMs: 432`.
+- **Published release assets & SHA-256:**
+  - `DeskAcross-Setup-x64.exe` (`53,117,964` bytes): `7ab2452c51dcc7f2ce6e8604ef6760d716e948608cb6dade8391bbe63ac3fb02`
+  - `DeskAcross-windows-x64.zip` (`76,800,159` bytes): `f884ec5bee6cfd19ddf6280c2aeda79462500f184682ba618cdc2325199654b1`
+- **Remaining open gates:** Extended multi-device interactive UI/IME soak tests (Vietnamese Telex/UniKey matrices, multi-DPI contrast themes, 30-minute/50-handoff stability soak, and USB/Wi-Fi P50/P95 latency measurements) remain open for follow-up validation.
+
