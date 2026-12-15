@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using DeskAcross.Core;
 
@@ -13,35 +16,41 @@ internal sealed partial class MainWindow
     private readonly ComboBox appearance = new() { MinWidth = 148, MinHeight = 32 };
     private readonly Dictionary<TextBox, TextBlock> validation = [];
     private readonly List<ScrollViewer> pageViews = [];
-    private readonly List<NavItem> navItems = [];
+    private readonly List<StackPanel> pagePanels = [];
     private readonly List<TextBlock> navLabels = [];
     private readonly List<Border> navIndicators = [];
     private readonly List<Button> navButtons = [];
+    private readonly List<UniformGrid> shortcutGrids = [];
     private readonly UiArtwork.ConnectionHeroGraphic heroGraphic = new();
     private readonly TextBlock heroSubtitle = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock heroTransportText = new();
     private Border heroTransportPill = null!;
     private TextBlock heroTransportIcon = null!;
-    private readonly Border nextStepBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 12) };
+    private readonly Border nextStepBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 14) };
     private readonly TextBlock nextStepIcon = UiTheme.Glyph("\uE946", 15, "DeskInfoFg");
-    private readonly Border errorBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 12), Visibility = Visibility.Collapsed };
-    private readonly Border backgroundWifiBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(16, 12, 16, 0), Visibility = Visibility.Collapsed };
+    private readonly Border errorBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 14), Visibility = Visibility.Collapsed };
+    private readonly Border backgroundWifiBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(24, 12, 24, 0), Visibility = Visibility.Collapsed };
     private readonly Ellipse sidebarStatusDot = new() { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock sidebarStatusText = new() { FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel sidebarStatusRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 8, 6, 4) };
-    private readonly StackPanel brandTextPanel = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
-    private readonly Border navRail = new() { BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(10, 14, 10, 14), MinWidth = 176 };
+    private readonly StackPanel sidebarStatusRow = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 8, 8, 2) };
+    private readonly TextBlock titleBrandLabel = new() { Text = "DeskAcross", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border titleSidebarCell = new() { BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(14, 0, 12, 0) };
+    private readonly Border navRail = new() { BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(10, 6, 10, 12), MinWidth = 192 };
     private readonly StackPanel footerShortcutHint = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border savedToast = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, Opacity = 0 };
+    private readonly DispatcherTimer savedToastTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly TextBlock maximizeGlyph = UiTheme.Glyph("\uE922", 10.5);
+    private Grid shellRoot = null!;
     private readonly Dictionary<Edge, Button> stageSlots = [];
     private readonly Dictionary<Edge, TextBlock> stageSlotLabels = [];
     private readonly Border stageMonitorHost = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private Action? refreshEdgeStage;
     private Button connect = null!;
+    private Button? disconnectButton;
+    private Expander? adbExpander;
     private string? currentAppearance;
     private bool isDarkTheme;
     private int activePageIndex;
-
-    private sealed record NavItem(string Glyph, string En, string Vi);
 
     private static (Border Pill, TextBlock Icon) CreateHeroPill(TextBlock textBlock)
     {
@@ -107,36 +116,68 @@ internal sealed partial class MainWindow
             string preview = appearance.SelectedIndex switch { 1 => "light", 2 => "dark", _ => "system" };
             ApplyAppearance(preview);
         };
-        return Field("Appearance", "Giao diện", appearance, inline: true);
+        return appearance;
     }
 
     private Grid BuildShell()
     {
-        var root = new Grid();
-        root.SetResourceReference(Grid.BackgroundProperty, "DeskPageBg");
-        root.SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        shellRoot = new Grid();
+        shellRoot.SetResourceReference(Grid.BackgroundProperty, "DeskPageBg");
+        shellRoot.SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
+        shellRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
+        shellRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        shellRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        shellRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        shellRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // Left navigation rail
+        // Row 0, Col 0: Seamless custom titlebar left header above sidebar
+        titleSidebarCell.SetResourceReference(Border.BackgroundProperty, "DeskSidebarBg");
+        titleSidebarCell.SetResourceReference(Border.BorderBrushProperty, "DeskDivider");
+        var brandHeader = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        brandHeader.Children.Add(UiArtwork.LoadLogo(18));
+        titleBrandLabel.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
+        brandHeader.Children.Add(titleBrandLabel);
+        titleSidebarCell.Child = brandHeader;
+        Grid.SetRow(titleSidebarCell, 0);
+        Grid.SetColumn(titleSidebarCell, 0);
+        shellRoot.Children.Add(titleSidebarCell);
+
+        // Row 0, Col 1: Draggable titlebar strip + slim custom caption buttons
+        var titleRightBar = new Grid();
+        titleRightBar.SetResourceReference(Grid.BackgroundProperty, "DeskPageBg");
+        var captionRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        var minBtn = new Button { Content = UiTheme.Glyph("\uE921", 10.5) };
+        UiTheme.ApplyCaptionButton(minBtn);
+        Localize("Minimize", "Thu nhỏ", v => AutomationProperties.SetName(minBtn, v));
+        minBtn.Click += (_, _) => WindowState = WindowState.Minimized;
+
+        var maxBtn = new Button { Content = maximizeGlyph };
+        UiTheme.ApplyCaptionButton(maxBtn);
+        Localize("Maximize", "Phóng to", v => AutomationProperties.SetName(maxBtn, v));
+        maxBtn.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+        var closeBtn = new Button { Content = UiTheme.Glyph("\uE8BB", 10.5) };
+        UiTheme.ApplyCaptionButton(closeBtn, isClose: true);
+        Localize("Close", "Đóng", v => AutomationProperties.SetName(closeBtn, v));
+        closeBtn.Click += (_, _) => Close();
+
+        captionRow.Children.Add(minBtn);
+        captionRow.Children.Add(maxBtn);
+        captionRow.Children.Add(closeBtn);
+        titleRightBar.Children.Add(captionRow);
+        Grid.SetRow(titleRightBar, 0);
+        Grid.SetColumn(titleRightBar, 1);
+        shellRoot.Children.Add(titleRightBar);
+
+        // Row 1, Col 0: Left navigation rail
         navRail.SetResourceReference(Border.BackgroundProperty, "DeskSidebarBg");
         navRail.SetResourceReference(Border.BorderBrushProperty, "DeskDivider");
         var navStack = new DockPanel { LastChildFill = true };
-
-        var brandRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 4, 16) };
-        brandRow.Children.Add(UiArtwork.LoadLogo(30));
-        var brandTitle = new TextBlock { Text = "DeskAcross", FontSize = 15, FontWeight = FontWeights.SemiBold };
-        brandTitle.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
-        var brandBadgeText = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.SemiBold };
-        Localize("Windows Preview", "Bản thử Windows", v => brandBadgeText.Text = v);
-        brandBadgeText.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextSecondary");
-        brandTextPanel.Children.Add(brandTitle);
-        brandTextPanel.Children.Add(brandBadgeText);
-        brandRow.Children.Add(brandTextPanel);
-        DockPanel.SetDock(brandRow, Dock.Top);
-        navStack.Children.Add(brandRow);
 
         sidebarStatusRow.Children.Add(sidebarStatusDot);
         sidebarStatusRow.Children.Add(sidebarStatusText);
@@ -149,11 +190,11 @@ internal sealed partial class MainWindow
         navRail.Child = navStack;
         navRail.Tag = navList;
 
-        Grid.SetRow(navRail, 0);
+        Grid.SetRow(navRail, 1);
         Grid.SetColumn(navRail, 0);
-        root.Children.Add(navRail);
+        shellRoot.Children.Add(navRail);
 
-        // Main workspace column: banner + pages host (all 4 pages remain in logical tree)
+        // Row 1, Col 1: Main workspace column
         var workspace = new Grid();
         workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         workspace.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -174,11 +215,11 @@ internal sealed partial class MainWindow
         Grid.SetRow(pagesHost, 1);
         workspace.Children.Add(pagesHost);
 
-        Grid.SetRow(workspace, 0);
+        Grid.SetRow(workspace, 1);
         Grid.SetColumn(workspace, 1);
-        root.Children.Add(workspace);
+        shellRoot.Children.Add(workspace);
 
-        // Sticky footer across bottom
+        // Row 2: Sticky footer bar
         var footerBar = new Border
         {
             BorderThickness = new Thickness(0, 1, 0, 0),
@@ -189,22 +230,18 @@ internal sealed partial class MainWindow
 
         var footerDock = new DockPanel { LastChildFill = true };
         footerShortcutHint.Margin = new Thickness(12, 0, 0, 0);
-        var hintLabel = Caption("Release:", "Thoát nhanh:");
-        hintLabel.Margin = new Thickness(0, 0, 8, 0);
-        hintLabel.VerticalAlignment = VerticalAlignment.Center;
-        footerShortcutHint.Children.Add(hintLabel);
         footerShortcutHint.Children.Add(UiTheme.Keycaps("Ctrl+Alt+Shift+Esc"));
         DockPanel.SetDock(footerShortcutHint, Dock.Right);
         footerDock.Children.Add(footerShortcutHint);
 
         var actions = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        var apply = Button("Apply & reconnect", "Áp dụng và kết nối lại", ApplyAsync, glyph: "\uE73E");
+        var apply = Button("Save & apply", "Lưu & áp dụng", ApplyAsync, glyph: "\uE73E");
         apply.Margin = new Thickness(0, 0, 8, 0);
         apply.SetResourceReference(StyleProperty, "AccentButtonStyle");
         AutomationProperties.SetAutomationId(apply, "ApplySettings");
         actions.Children.Add(apply);
 
-        var release = Button("Return control to PC", "Trả điều khiển về PC", () =>
+        var release = Button("Back to PC", "Về lại PC", () =>
         {
             model.ReturnLocal();
             return Task.CompletedTask;
@@ -214,26 +251,63 @@ internal sealed partial class MainWindow
         AutomationProperties.SetAutomationId(release, "ReturnToPC");
         actions.Children.Add(release);
 
+        savedToast.SetResourceReference(Border.BackgroundProperty, "DeskSuccessBg");
+        var savedIcon = UiTheme.Glyph("\uE73E", 12, "DeskSuccessFg");
+        savedIcon.Margin = new Thickness(0, 0, 5, 0);
+        var savedLabel = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        savedLabel.SetResourceReference(TextBlock.ForegroundProperty, "DeskSuccessFg");
+        Localize("Saved", "Đã lưu", v => savedLabel.Text = v);
+        savedToast.Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { savedIcon, savedLabel } };
+        actions.Children.Add(savedToast);
+        savedToastTimer.Tick += (_, _) => HideSavedToast();
+
         footerDock.Children.Add(actions);
         footerBar.Child = footerDock;
 
-        Grid.SetRow(footerBar, 1);
+        Grid.SetRow(footerBar, 2);
         Grid.SetColumn(footerBar, 0);
         Grid.SetColumnSpan(footerBar, 2);
-        root.Children.Add(footerBar);
+        shellRoot.Children.Add(footerBar);
 
-        return root;
+        return shellRoot;
+    }
+
+    private void ShowSavedToast()
+    {
+        if (!IsLoaded || SystemParameters.HighContrast) return;
+        savedToastTimer.Stop();
+        savedToast.Visibility = Visibility.Visible;
+        savedToast.BeginAnimation(OpacityProperty, new DoubleAnimation(savedToast.Opacity, 1.0, TimeSpan.FromMilliseconds(180)));
+        savedToastTimer.Start();
+    }
+
+    private void HideSavedToast()
+    {
+        savedToastTimer.Stop();
+        if (!IsLoaded) { savedToast.Visibility = Visibility.Collapsed; return; }
+        var fade = new DoubleAnimation(savedToast.Opacity, 0.0, TimeSpan.FromMilliseconds(240));
+        fade.Completed += (_, _) => { if (savedToast.Opacity < 0.05) savedToast.Visibility = Visibility.Collapsed; };
+        savedToast.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void UpdateWindowChromeState()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        if (shellRoot is not null) shellRoot.Margin = maximized ? new Thickness(7) : new Thickness(0);
+        maximizeGlyph.Text = maximized ? "\uE923" : "\uE922";
     }
 
     private void SelectPage(int index)
     {
         if (index < 0 || index >= pageViews.Count) return;
+        bool changed = activePageIndex != index;
         activePageIndex = index;
         for (int i = 0; i < pageViews.Count; i++)
             pageViews[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
         for (int i = 0; i < navButtons.Count; i++)
         {
             bool active = i == index;
+            navButtons[i].Tag = active ? "Active" : "Inactive";
             navIndicators[i].Visibility = active ? Visibility.Visible : Visibility.Hidden;
             if (active)
             {
@@ -248,18 +322,22 @@ internal sealed partial class MainWindow
                 navLabels[i].SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
             }
         }
+        if (changed) UiTheme.AnimatePageEntrance(pagePanels[index]);
         UpdateWifiSummary();
     }
 
     private void UpdateResponsiveLayout(double width)
     {
         bool compact = width < 620;
-        navRail.MinWidth = compact ? 54 : 182;
-        navRail.Padding = compact ? new Thickness(6, 12, 6, 12) : new Thickness(10, 14, 10, 14);
-        brandTextPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        navRail.MinWidth = compact ? 54 : 192;
+        navRail.Padding = compact ? new Thickness(6, 6, 6, 10) : new Thickness(10, 6, 10, 12);
+        titleSidebarCell.Padding = compact ? new Thickness(18, 0, 18, 0) : new Thickness(14, 0, 12, 0);
+        titleBrandLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         sidebarStatusRow.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         foreach (var label in navLabels) label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         footerShortcutHint.Visibility = width < 680 ? Visibility.Collapsed : Visibility.Visible;
+        int cols = width < 580 ? 1 : 2;
+        foreach (var grid in shortcutGrids) grid.Columns = cols;
     }
 
     private static void Announce(TextBlock label, string value)
@@ -290,7 +368,7 @@ internal sealed partial class MainWindow
 
         var (pillBg, pillFg, pillGlyph, pillLabel) = state switch
         {
-            ConnectionVisualState.Remote => ("DeskInfoBg", "DeskInfoFg", "\uE8B0", T("Remote active", "Đang điều khiển")),
+            ConnectionVisualState.Remote => ("DeskInfoBg", "DeskInfoFg", "\uE8B0", T("Active", "Đang điều khiển")),
             ConnectionVisualState.Connected => ("DeskSuccessBg", "DeskSuccessFg", wireless ? "\uE701" : "\uECF0", wireless ? "Wi-Fi" : "USB"),
             ConnectionVisualState.Connecting => ("DeskInfoBg", "DeskInfoFg", "\uE895", T("Connecting", "Đang kết nối")),
             ConnectionVisualState.Warning => ("DeskWarnBg", "DeskWarnFg", "\uE7BA", T("Attention", "Cần kiểm tra")),
@@ -303,19 +381,18 @@ internal sealed partial class MainWindow
         heroTransportText.SetResourceReference(TextBlock.ForegroundProperty, pillFg);
         heroTransportText.Text = pillLabel;
 
-        // Sidebar compact status dot
         sidebarStatusDot.Fill = UiTheme.Freeze(state switch
         {
-            ConnectionVisualState.Remote => Color.FromRgb(24, 197, 194),
-            ConnectionVisualState.Connected => Color.FromRgb(16, 185, 129),
-            ConnectionVisualState.Connecting => Color.FromRgb(56, 189, 248),
-            ConnectionVisualState.Warning => Color.FromRgb(245, 158, 11),
-            ConnectionVisualState.Error => Color.FromRgb(239, 68, 68),
-            _ => Color.FromRgb(148, 163, 184)
+            ConnectionVisualState.Remote => isDarkTheme ? Color.FromRgb(96, 205, 255) : Color.FromRgb(0, 103, 192),
+            ConnectionVisualState.Connected => isDarkTheme ? Color.FromRgb(108, 203, 95) : Color.FromRgb(15, 123, 15),
+            ConnectionVisualState.Connecting => isDarkTheme ? Color.FromRgb(96, 205, 255) : Color.FromRgb(0, 103, 192),
+            ConnectionVisualState.Warning => isDarkTheme ? Color.FromRgb(252, 225, 0) : Color.FromRgb(157, 93, 0),
+            ConnectionVisualState.Error => isDarkTheme ? Color.FromRgb(255, 153, 164) : Color.FromRgb(196, 43, 28),
+            _ => Color.FromRgb(140, 140, 140)
         });
+        UiTheme.PulseDot(sidebarStatusDot, state is ConnectionVisualState.Connected or ConnectionVisualState.Remote);
         sidebarStatusText.Text = status.Text;
 
-        // Next-step InfoBar tone
         bool warnHint = state is ConnectionVisualState.Warning or ConnectionVisualState.Error;
         nextStepBanner.SetResourceReference(Border.BackgroundProperty, warnHint ? "DeskWarnBg" : "DeskInfoBg");
         nextStepBanner.SetResourceReference(Border.BorderBrushProperty, "DeskCardBorder");
@@ -330,6 +407,8 @@ internal sealed partial class MainWindow
         bool busy = model.Status is "Connecting" or "Reconnecting" or "Restarting ADB" or "Starting";
         connect.IsEnabled = model.Settings.Enabled && !busy && !model.Connected && !model.DetectedDifferentDevice
             && !missingAdb && (state == "device" || (state is null && wireless));
+        if (disconnectButton is not null)
+            disconnectButton.Visibility = model.Connected || busy ? Visibility.Visible : Visibility.Collapsed;
         string hint;
         if (model.DetectedDifferentDevice)
             hint = T("This is a different phone. Check its identity before switching.", "Đây là điện thoại khác. Hãy kiểm tra đúng thiết bị trước khi chuyển.");
@@ -342,7 +421,7 @@ internal sealed partial class MainWindow
         else if (missingAdb)
             hint = T("Android tools are missing. Open settings to choose or install them.", "Thiếu công cụ Android. Mở cài đặt để chọn hoặc cài công cụ.");
         else if (!model.Settings.Enabled)
-            hint = T("Turn on DeskAcross and apply the change to connect.", "Bật DeskAcross rồi áp dụng để kết nối.");
+            hint = T("Turn on DeskAcross and save to connect.", "Bật DeskAcross rồi lưu để kết nối.");
         else if (busy)
             hint = T("Checking the connection…", "Đang kiểm tra kết nối…");
         else if (state == "unauthorized" || (model.SelectedSerial is null && model.Devices.Any(d => d.State == "unauthorized") && !model.Devices.Any(d => d.State == "device")))
@@ -350,14 +429,14 @@ internal sealed partial class MainWindow
         else if (state == "offline")
             hint = T("Phone offline. Reconnect the cable or check that both devices are on the same Wi-Fi.", "Điện thoại ngoại tuyến. Cắm lại cáp hoặc kiểm tra hai máy dùng cùng mạng Wi-Fi.");
         else if (model.SelectedSerial is null && model.Devices.Any(d => d.State == "device"))
-            hint = T("Choose a phone below to connect. Discovery updates automatically.", "Chọn điện thoại bên dưới để kết nối. Danh sách tự cập nhật.");
+            hint = T("Choose a phone below to connect.", "Chọn điện thoại bên dưới để kết nối.");
         else if (connect.IsEnabled)
-            hint = T("Select Connect to try the selected phone now.", "Chọn Kết nối để thử ngay với điện thoại đã chọn.");
+            hint = T("Press Connect to start controlling your phone.", "Nhấn Kết nối để bắt đầu điều khiển điện thoại.");
         else if (model.SelectedSerial is not null)
-            hint = T("Reconnect your selected phone or choose another one below.", "Kết nối lại điện thoại đã chọn hoặc chọn máy khác bên dưới.");
+            hint = T("Plug in your phone or select another one below.", "Cắm lại điện thoại hoặc chọn máy khác bên dưới.");
         else
-            hint = T("Enable USB debugging in Developer options. Connect a data cable and unlock the phone. The list refreshes automatically.",
-                "Bật Gỡ lỗi USB trong Tùy chọn nhà phát triển. Cắm cáp dữ liệu và mở khóa điện thoại. Danh sách tự cập nhật.");
+            hint = T("Turn on USB debugging, plug in your phone and tap Allow.",
+                "Bật Gỡ lỗi USB, cắm cáp điện thoại và bấm Cho phép.");
         nextStep.Text = hint;
         AutomationProperties.SetHelpText(device, hint);
         UpdateVisualThemeState();
@@ -377,10 +456,10 @@ internal sealed partial class MainWindow
         var panel = new StackPanel();
         var stage = new Border
         {
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(14),
-            Margin = new Thickness(0, 4, 0, 12)
+            Margin = new Thickness(16, 14, 16, 10)
         };
         stage.SetResourceReference(Border.BackgroundProperty, "DeskStageBg");
         stage.SetResourceReference(Border.BorderBrushProperty, "DeskCardBorder");
@@ -402,15 +481,20 @@ internal sealed partial class MainWindow
             var button = new Button
             {
                 Margin = new Thickness(4),
-                Padding = new Thickness(8, 6, 8, 6),
-                MinWidth = 64,
-                MinHeight = 34,
+                Padding = new Thickness(10, 6, 10, 6),
+                MinWidth = 68,
+                MinHeight = 32,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 BorderThickness = new Thickness(1)
             };
+            UiTheme.ApplyStageSlot(button);
             AutomationProperties.SetAutomationId(button, $"EdgeSlot_{side}");
-            button.Click += (_, _) => edge.SelectedValue = side;
+            button.Click += (_, _) =>
+            {
+                edge.SelectedValue = side;
+                UiTheme.AnimateSubtlePop(button);
+            };
             var label = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.Medium };
             stageSlotLabels[side] = label;
             stageSlots[side] = button;
@@ -425,7 +509,7 @@ internal sealed partial class MainWindow
         AddSlot(Edge.Bottom, 1, 2);
 
         stage.Child = map;
-        var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 10) };
+        var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(16, 0, 16, 12) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextSecondary");
 
         void Update()
@@ -447,7 +531,7 @@ internal sealed partial class MainWindow
                 AutomationProperties.SetName(btn, title);
                 if (selected)
                 {
-                    btn.SetResourceReference(Control.BackgroundProperty, "DeskNavActiveBg");
+                    btn.SetResourceReference(Control.BackgroundProperty, "DeskAccentSubtleBg");
                     btn.SetResourceReference(Control.BorderBrushProperty, "DeskBrandAccent");
                     var holder = new StackPanel
                     {
@@ -471,8 +555,8 @@ internal sealed partial class MainWindow
                 }
                 else
                 {
-                    btn.SetResourceReference(Control.BackgroundProperty, "DeskCardBg");
-                    btn.SetResourceReference(Control.BorderBrushProperty, "DeskCardBorder");
+                    btn.Background = Brushes.Transparent;
+                    btn.SetResourceReference(Control.BorderBrushProperty, "DeskDivider");
                     var lbl = stageSlotLabels[slotSide];
                     lbl.Text = title;
                     lbl.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextSecondary");
@@ -500,7 +584,11 @@ internal sealed partial class MainWindow
 
     private void Invalid(TextBox field, string message, bool generalTab = false)
     {
-        if (generalTab) SelectPage(3);
+        if (generalTab)
+        {
+            SelectPage(3);
+            if (adbExpander is not null) adbExpander.IsExpanded = true;
+        }
         else if (field == pointer || field == scroll) SelectPage(1);
         var note = validation[field];
         note.Visibility = Visibility.Visible;

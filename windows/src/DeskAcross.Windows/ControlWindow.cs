@@ -122,17 +122,13 @@ internal sealed class ControlWindow : Window
             <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                              TargetType="TextBox">
-              <Border CornerRadius="14" Background="#EB161B24" BorderBrush="#9918C5C2" BorderThickness="1.5" Padding="14,10">
+              <Border CornerRadius="12" Background="#F0232323" BorderBrush="#3DFFFFFF" BorderThickness="1" Padding="14,10">
                 <Border.Effect>
-                  <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="#000000" />
+                  <DropShadowEffect BlurRadius="20" ShadowDepth="6" Opacity="0.35" Color="#000000" />
                 </Border.Effect>
                 <DockPanel>
-                  <Border DockPanel.Dock="Left" CornerRadius="6" Background="#2618C5C2" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="&#xE765;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="#5EEAD4" VerticalAlignment="Center" Margin="0,0,5,0" />
-                      <TextBlock Text="IME" FontSize="11" FontWeight="SemiBold" Foreground="#5EEAD4" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </Border>
+                  <TextBlock DockPanel.Dock="Left" Text="&#xE765;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                             FontSize="14" Foreground="#A6A6A6" VerticalAlignment="Center" Margin="0,0,10,0" />
                   <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False" />
                 </DockPanel>
               </Border>

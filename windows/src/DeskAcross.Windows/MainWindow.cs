@@ -2,9 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using DeskAcross.Core;
 
 namespace DeskAcross.Windows;
@@ -17,19 +18,19 @@ internal sealed partial class MainWindow : Window
     private readonly TextBlock error = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ScrollViewer errorDetails;
     private readonly TextBlock autoWifiStatus = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Border autoWifiBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 6, 0, 4), Visibility = Visibility.Collapsed };
+    private readonly Border autoWifiBanner = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(16, 0, 16, 10), Visibility = Visibility.Collapsed };
     private readonly CheckBox autoWifi = new();
-    private readonly StackPanel transportPanel = new() { Margin = new Thickness(0, 10, 0, 4) };
-    private readonly TextBlock transportLabel = new() { FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) };
-    private readonly RadioButton usbTransport = new() { GroupName = "PhoneTransport", Margin = new Thickness(0, 0, 16, 0) };
+    private readonly StackPanel transportPanel = new();
+    private readonly TextBlock transportLabel = new() { FontWeight = FontWeights.Medium };
+    private readonly RadioButton usbTransport = new() { GroupName = "PhoneTransport", Margin = new Thickness(0, 0, 2, 0) };
     private readonly RadioButton wifiTransport = new() { GroupName = "PhoneTransport" };
     private Button? useDetectedDevice;
     private Button? disconnectWifiButton;
     private Button? retryAutoWifiButton, restartAdbButton, resumeAutoWifiButton;
     private readonly ComboBox device = new() { DisplayMemberPath = "Label", SelectedValuePath = "Serial", MinHeight = 34 };
     private readonly TextBox adb = new(), pointer = new(), scroll = new(), host = new(), port = new() { Text = "5555" };
-    private readonly Slider pointerSlider = new() { Minimum = 0.1, Maximum = 10, TickFrequency = 0.1, IsSnapToTickEnabled = true, SmallChange = 0.1, LargeChange = 0.5, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Slider scrollSlider = new() { Minimum = 0.1, Maximum = 10, TickFrequency = 0.1, IsSnapToTickEnabled = true, SmallChange = 0.1, LargeChange = 0.5, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Slider pointerSlider = new() { Width = 148, Minimum = 0.1, Maximum = 10, TickFrequency = 0.1, IsSnapToTickEnabled = true, SmallChange = 0.1, LargeChange = 0.5, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Slider scrollSlider = new() { Width = 148, Minimum = 0.1, Maximum = 10, TickFrequency = 0.1, IsSnapToTickEnabled = true, SmallChange = 0.1, LargeChange = 0.5, VerticalAlignment = VerticalAlignment.Center };
     private readonly ComboBox edge = new() { MinHeight = 34 };
     private readonly ComboBox language = new() { ItemsSource = new[] { "English", "Tiếng Việt" }, MinHeight = 34 };
     private readonly CheckBox enabled = new(), back = new(), invert = new(), clipboard = new(), composed = new(), startup = new();
@@ -53,10 +54,19 @@ internal sealed partial class MainWindow : Window
         Title = "DeskAcross";
         LoadIcon();
         MinWidth = 460; MinHeight = 460;
-        Width = Math.Min(860, SystemParameters.WorkArea.Width);
-        Height = Math.Min(720, SystemParameters.WorkArea.Height);
+        Width = Math.Min(880, SystemParameters.WorkArea.Width);
+        Height = Math.Min(730, SystemParameters.WorkArea.Height);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        SourceInitialized += (_, _) => UiTheme.ApplyTitleBarTheme(this, isDarkTheme);
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 36,
+            ResizeBorderThickness = new Thickness(5),
+            GlassFrameThickness = new Thickness(0, 0, 0, 1),
+            CornerRadius = new CornerRadius(0),
+            UseAeroCaptionButtons = false
+        });
+        SourceInitialized += (_, _) => { UiTheme.ApplyTitleBarTheme(this, isDarkTheme); UpdateWindowChromeState(); };
+        StateChanged += (_, _) => UpdateWindowChromeState();
         (heroTransportPill, heroTransportIcon) = CreateHeroPill(heroTransportText);
         ApplyAppearance(model.Settings.Appearance);
         errorDetails = new ScrollViewer { Content = error, MaxHeight = 76, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -65,23 +75,37 @@ internal sealed partial class MainWindow : Window
         {
             if (!loading) await model.SelectDeviceAsync(device.SelectedValue as string);
         };
-        usbTransport.Content = UiTheme.IconButtonContent("\uECF0", new TextBlock { Text = "USB" }, 13);
-        wifiTransport.Content = UiTheme.IconButtonContent("\uE701", new TextBlock { Text = "Wi-Fi" }, 13);
-        var transportOptions = new WrapPanel();
-        transportOptions.Children.Add(usbTransport);
-        transportOptions.Children.Add(wifiTransport);
-        transportPanel.Children.Add(transportLabel);
-        transportPanel.Children.Add(transportOptions);
+        UiTheme.ApplySegmentedRadio(usbTransport);
+        UiTheme.ApplySegmentedRadio(wifiTransport);
+        usbTransport.Content = UiTheme.IconButtonContent("\uECF0", new TextBlock { Text = "USB", FontSize = 12.5, FontWeight = FontWeights.Medium }, 12.5);
+        wifiTransport.Content = UiTheme.IconButtonContent("\uE701", new TextBlock { Text = "Wi-Fi", FontSize = 12.5, FontWeight = FontWeights.Medium }, 12.5);
+        var segmentedTrack = new Border
+        {
+            CornerRadius = new CornerRadius(7),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(3),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { usbTransport, wifiTransport } }
+        };
+        segmentedTrack.SetResourceReference(Border.BackgroundProperty, "DeskTrackBg");
+        segmentedTrack.SetResourceReference(Border.BorderBrushProperty, "DeskCardBorder");
+        var transportLeft = new StackPanel();
+        transportLabel.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
+        transportLeft.Children.Add(transportLabel);
+        transportLeft.Children.Add(Caption("Switch between cable and wireless.", "Chuyển giữa cáp USB và không dây."));
+        transportPanel.Children.Add(UiTheme.SettingsDivider());
+        transportPanel.Children.Add(UiTheme.SettingsRow("\uE701", transportLeft, segmentedTrack));
+
         usbTransport.Checked += async (_, _) => await SelectTransportAsync(false);
         wifiTransport.Checked += async (_, _) => await SelectTransportAsync(true);
         autoWifi.Checked += async (_, _) => await ChangeAutoWifiAsync(true);
         autoWifi.Unchecked += async (_, _) => await ChangeAutoWifiAsync(false);
         Closing += (_, e) => { if (Application.Current is App { Exiting: false }) { e.Cancel = true; Hide(); } };
         model.Changed += Render;
-        Closed += (_, _) => model.Changed -= Render;
+        Closed += (_, _) => { savedToastTimer.Stop(); model.Changed -= Render; };
         BuildPages();
         UpdateResponsiveLayout(Width);
         LoadSettings();
+        if (adbExpander is not null) adbExpander.IsExpanded = missingAdb;
         Render();
     }
 
@@ -113,26 +137,32 @@ internal sealed partial class MainWindow : Window
 
     private TextBlock Caption(string en, string vi)
     {
-        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 2, 0, 0) };
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
         text.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextSecondary");
         Localize(en, vi, value => text.Text = value);
         return text;
     }
 
-    private Border CardGroup(string glyph, string en, string vi, UIElement content)
+    private TextBlock SectionHeading(string en, string vi)
     {
         var title = new TextBlock();
         Localize(en, vi, value => title.Text = value);
-        var stack = new StackPanel();
-        stack.Children.Add(UiTheme.SectionHeader(glyph, title));
-        stack.Children.Add(content);
-        return UiTheme.Card(stack);
+        return UiTheme.SectionTitle(title);
     }
 
     private StackPanel Page(string glyph, string en, string vi)
     {
         int index = pageViews.Count;
-        var panel = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
+        var panel = new StackPanel
+        {
+            MaxWidth = 680,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(24, 14, 24, 24)
+        };
+        var pageTitle = new TextBlock();
+        Localize(en, vi, value => pageTitle.Text = value);
+        panel.Children.Add(UiTheme.PageTitle(pageTitle));
+
         var viewer = new ScrollViewer
         {
             Content = panel,
@@ -140,19 +170,20 @@ internal sealed partial class MainWindow : Window
             Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed
         };
         pageViews.Add(viewer);
+        pagePanels.Add(panel);
         pagesHost.Children.Add(viewer);
 
         var indicator = new Border
         {
             Width = 3,
-            Height = 18,
+            Height = 16,
             CornerRadius = new CornerRadius(1.5),
-            Margin = new Thickness(0, 0, 8, 0),
+            Margin = new Thickness(0, 0, 10, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        indicator.SetResourceReference(Border.BackgroundProperty, "DeskBrandBrush");
+        indicator.SetResourceReference(Border.BackgroundProperty, "DeskBrandAccent");
 
-        var icon = UiTheme.Glyph(glyph, 16);
+        var icon = UiTheme.Glyph(glyph, 15.5);
         icon.Margin = new Thickness(0, 0, 10, 0);
         var label = new TextBlock { FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center };
         Localize(en, vi, value => label.Text = value);
@@ -171,13 +202,13 @@ internal sealed partial class MainWindow : Window
             Padding = new Thickness(8, 9, 10, 9),
             Margin = new Thickness(0, 2, 0, 2),
             BorderThickness = new Thickness(0),
-            MinHeight = 38
+            MinHeight = 36
         };
+        UiTheme.ApplyNavButton(navBtn);
         AutomationProperties.SetAutomationId(navBtn, $"Nav_{en}");
         Localize(en, vi, value => AutomationProperties.SetName(navBtn, value));
         navBtn.Click += (_, _) => SelectPage(index);
 
-        navItems.Add(new(glyph, en, vi));
         navLabels.Add(label);
         navIndicators.Add(indicator);
         navButtons.Add(navBtn);
@@ -212,10 +243,12 @@ internal sealed partial class MainWindow : Window
         return new StackPanel { Children = { field, note } };
     }
 
-    private void Check(StackPanel section, CheckBox control, string en, string vi, string? subtitleEn = null, string? subtitleVi = null)
+    private Grid ToggleRow(string glyph, CheckBox control, string en, string vi, string? subtitleEn = null, string? subtitleVi = null)
     {
+        UiTheme.ApplyToggleSwitch(control);
         var stack = new StackPanel();
         var title = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Medium };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
         Localize(en, vi, value =>
         {
             title.Text = value;
@@ -224,9 +257,7 @@ internal sealed partial class MainWindow : Window
         stack.Children.Add(title);
         if (subtitleEn is not null && subtitleVi is not null)
             stack.Children.Add(Caption(subtitleEn, subtitleVi));
-        control.Content = stack;
-        control.Margin = new Thickness(0, 6, 0, 6);
-        section.Children.Add(control);
+        return UiTheme.SettingsRow(glyph, stack, control);
     }
 
     private Button Button(string en, string vi, Func<Task> action, string? glyph = null)
@@ -234,9 +265,9 @@ internal sealed partial class MainWindow : Window
         var textBlock = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         var button = new Button
         {
-            Margin = new Thickness(0, 8, 8, 0),
-            MinHeight = 34,
-            Padding = new Thickness(12, 6, 12, 6),
+            Margin = new Thickness(0, 6, 8, 0),
+            MinHeight = 32,
+            Padding = new Thickness(12, 5, 12, 5),
             Content = glyph is null ? textBlock : UiTheme.IconButtonContent(glyph, textBlock)
         };
         Localize(en, vi, text =>
@@ -262,24 +293,18 @@ internal sealed partial class MainWindow : Window
         var general = Page("\uE713", "General", "Chung");
 
         // === CONNECTION PAGE ===
-        // 1. Hero card
-        var heroContent = new StackPanel();
-        var accentStripe = new Border { Height = 3, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 12) };
-        accentStripe.SetResourceReference(Border.BackgroundProperty, "DeskBrandBrush");
-        heroContent.Children.Add(accentStripe);
+        var heroTop = new Grid { Margin = new Thickness(20, 16, 20, 16) };
+        heroTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        heroTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var heroGrid = new Grid();
-        heroGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        heroGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var heroInfo = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var heroInfo = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
         AutomationProperties.SetAutomationId(status, "SessionStatus");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
         status.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
         heroInfo.Children.Add(status);
 
-        var pillRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
+        var pillRow = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         heroTransportPill.Margin = new Thickness(0, 0, 8, 0);
         pillRow.Children.Add(heroTransportPill);
         heroSubtitle.VerticalAlignment = VerticalAlignment.Center;
@@ -287,16 +312,16 @@ internal sealed partial class MainWindow : Window
         pillRow.Children.Add(heroSubtitle);
         heroInfo.Children.Add(pillRow);
 
-        Check(heroInfo, enabled, "Enable DeskAcross", "Bật DeskAcross");
         Grid.SetColumn(heroInfo, 0);
-        heroGrid.Children.Add(heroInfo);
-
+        heroTop.Children.Add(heroInfo);
         Grid.SetColumn(heroGraphic, 1);
-        heroGrid.Children.Add(heroGraphic);
-        heroContent.Children.Add(heroGrid);
-        connection.Children.Add(UiTheme.Card(heroContent, padding: new Thickness(16, 12, 16, 14), radius: 12));
+        heroTop.Children.Add(heroGraphic);
 
-        // 2. Next-step InfoBar & Error InfoBar
+        var enableRow = ToggleRow("\uE7E8", enabled, "Enable DeskAcross", "Bật DeskAcross",
+            "Push cursor off the screen edge to control your phone.",
+            "Đẩy chuột qua cạnh màn hình để điều khiển điện thoại.");
+        connection.Children.Add(UiTheme.SettingsCard(heroTop, enableRow));
+
         nextStepIcon.Margin = new Thickness(0, 2, 10, 0);
         nextStepIcon.VerticalAlignment = VerticalAlignment.Top;
         nextStep.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
@@ -326,16 +351,17 @@ internal sealed partial class MainWindow : Window
         errorBanner.Child = errGrid;
         connection.Children.Add(errorBanner);
 
-        // 3. Phone & Transport Card
-        var phone = new StackPanel();
+        // Device & Transport card
+        connection.Children.Add(SectionHeading("Device", "Thiết bị"));
+        var deviceBlock = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
         AutomationProperties.SetAutomationId(device, "AndroidPhone");
-        phone.Children.Add(Field("Android device", "Thiết bị Android", device));
-        phone.Children.Add(transportPanel);
-        var connectionActions = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+        deviceBlock.Children.Add(Field("Phone", "Điện thoại", device));
+        var connectionActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         connect = Button("Connect", "Kết nối", model.ConnectAsync, glyph: "\uE703");
         AutomationProperties.SetAutomationId(connect, "ConnectPhone");
         connectionActions.Children.Add(connect);
-        connectionActions.Children.Add(Button("Disconnect", "Ngắt kết nối", model.DisconnectAsync, glyph: "\uE711"));
+        disconnectButton = Button("Disconnect", "Ngắt kết nối", model.DisconnectAsync, glyph: "\uE711");
+        connectionActions.Children.Add(disconnectButton);
         useDetectedDevice = Button("Use detected phone…", "Dùng điện thoại vừa phát hiện…", async () =>
         {
             var detected = model.DetectedPhone;
@@ -343,38 +369,47 @@ internal sealed partial class MainWindow : Window
                 await model.UseDetectedDeviceAsync(found.Serial, found.Identity);
         }, glyph: "\uE8AB");
         connectionActions.Children.Add(useDetectedDevice);
-        phone.Children.Add(connectionActions);
-        phone.Children.Add(PhoneScreenControls());
+        deviceBlock.Children.Add(connectionActions);
 
-        setupTools.Children.Add(Button("Open Android tools settings", "Mở cài đặt công cụ Android", () =>
+        setupTools.Children.Add(Button("Set up Android tools…", "Cài đặt công cụ Android…", () =>
         {
             SelectPage(3);
+            if (adbExpander is not null) adbExpander.IsExpanded = true;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => adb.Focus()));
             return Task.CompletedTask;
         }, glyph: "\uEC7A"));
-        phone.Children.Add(setupTools);
+        deviceBlock.Children.Add(setupTools);
 
         var usbSteps = new StackPanel { Margin = new Thickness(0, 6, 0, 2) };
         usbSteps.Children.Add(StepRow(1, "Open Settings → About phone and tap Build number 7 times.", "Mở Cài đặt → Giới thiệu điện thoại và chạm Số bản dựng 7 lần."));
-        usbSteps.Children.Add(StepRow(2, "Enable USB debugging in Developer options.", "Bật Gỡ lỗi USB trong Tùy chọn nhà phát triển."));
-        usbSteps.Children.Add(StepRow(3, "Plug in a USB data cable and tap Allow on your phone.", "Cắm cáp dữ liệu USB và bấm Cho phép trên điện thoại."));
-        var usbHelp = new Expander { Margin = new Thickness(0, 10, 0, 0), Content = usbSteps };
-        Localize("USB setup guide", "Hướng dẫn kết nối USB", value => usbHelp.Header = value);
-        phone.Children.Add(usbHelp);
-        connection.Children.Add(CardGroup("\uE8EA", "Phone & transport", "Điện thoại và kết nối", phone));
+        usbSteps.Children.Add(StepRow(2, "Turn on USB debugging in Developer options.", "Bật Gỡ lỗi USB trong Tùy chọn nhà phát triển."));
+        usbSteps.Children.Add(StepRow(3, "Plug in a USB cable and tap Allow on your phone.", "Cắm cáp USB và bấm Cho phép trên điện thoại."));
+        var usbHelp = new Expander { Margin = new Thickness(16, 10, 16, 12), Content = usbSteps };
+        Localize("How to connect via USB", "Hướng dẫn kết nối USB", value => usbHelp.Header = value);
 
-        // 4. Wi-Fi Card
-        var wifi = new StackPanel();
-        Check(wifi, autoWifi, "Automatically prepare Wi-Fi", "Tự chuẩn bị Wi-Fi",
-            "Prepares wireless ADB over USB so you can unplug the cable later.",
-            "Tự bật ADB không dây qua USB để bạn có thể rút cáp sau đó.");
+        var deviceCardStack = new StackPanel();
+        deviceCardStack.Children.Add(deviceBlock);
+        deviceCardStack.Children.Add(transportPanel);
+        deviceCardStack.Children.Add(UiTheme.SettingsDivider());
+        deviceCardStack.Children.Add(PhoneScreenControls());
+        deviceCardStack.Children.Add(UiTheme.SettingsDivider());
+        deviceCardStack.Children.Add(usbHelp);
+        connection.Children.Add(UiTheme.Card(deviceCardStack, padding: new Thickness(0), margin: new Thickness(0, 0, 0, 10), radius: 8));
+
+        // Wi-Fi card
+        connection.Children.Add(SectionHeading("Wi-Fi", "Wi-Fi"));
+        var wifiStack = new StackPanel();
+        wifiStack.Children.Add(ToggleRow("\uE701", autoWifi, "Auto Wi-Fi", "Tự kết nối Wi-Fi",
+            "Go wireless automatically after plugging in USB.",
+            "Tự chuẩn bị Wi-Fi khi cắm cáp để rút dây dùng không dây."));
+
         autoWifiBanner.SetResourceReference(Border.BackgroundProperty, "DeskInfoBg");
         autoWifiBanner.SetResourceReference(Border.BorderBrushProperty, "DeskCardBorder");
         autoWifiStatus.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
         autoWifiBanner.Child = autoWifiStatus;
-        wifi.Children.Add(autoWifiBanner);
+        wifiStack.Children.Add(autoWifiBanner);
 
-        var wireless = new WrapPanel();
+        var wireless = new WrapPanel { Margin = new Thickness(16, 0, 16, 10) };
         disconnectWifiButton = Button("Disconnect Wi-Fi", "Ngắt Wi-Fi", model.DisconnectWifiAsync, glyph: "\uE8CD");
         retryAutoWifiButton = Button("Retry Wi-Fi", "Thử lại Wi-Fi", model.RetryAutoWifiAsync, glyph: "\uE72C");
         resumeAutoWifiButton = Button("Reconnect Wi-Fi", "Kết nối lại Wi-Fi", model.ResumeAutoWifiAsync, glyph: "\uE701");
@@ -387,13 +422,13 @@ internal sealed partial class MainWindow : Window
         wireless.Children.Add(retryAutoWifiButton);
         wireless.Children.Add(resumeAutoWifiButton);
         wireless.Children.Add(restartAdbButton);
-        wifi.Children.Add(wireless);
+        wifiStack.Children.Add(wireless);
 
         var manual = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         var endpoint = new WrapPanel();
         host.Width = 156; port.Width = 104;
-        var addressField = Field("IPv4 address", "Địa chỉ IPv4", host);
-        var portField = Field("Connection port", "Cổng kết nối", port);
+        var addressField = Field("IP address", "Địa chỉ IP", host);
+        var portField = Field("Port", "Cổng", port);
         addressField.MaxWidth = 168;
         portField.MaxWidth = 160;
         addressField.Margin = portField.Margin = new Thickness(0, 0, 10, 0);
@@ -418,15 +453,17 @@ internal sealed partial class MainWindow : Window
         endpoint.Children.Add(connectWifi);
         manual.Children.Add(endpoint);
         manual.Children.Add(Caption(
-            "Use the same Wi-Fi network. Enable automatic preparation over USB, or pair the phone outside DeskAcross.",
-            "Dùng cùng mạng Wi-Fi. Bật tự chuẩn bị khi cắm USB, hoặc ghép đôi điện thoại bên ngoài DeskAcross."));
-        var manualWifi = new Expander { Content = manual, Margin = new Thickness(0, 8, 0, 0) };
-        Localize("Manual Wi-Fi", "Wi-Fi thủ công", value => manualWifi.Header = value);
-        wifi.Children.Add(manualWifi);
-        connection.Children.Add(CardGroup("\uE701", "Wi-Fi", "Wi-Fi", wifi));
+            "Connect manually using your phone's Wi-Fi IP and port.",
+            "Kết nối thủ công bằng IP và cổng Wi-Fi trên điện thoại."));
+        var manualWifi = new Expander { Content = manual, Margin = new Thickness(16, 10, 16, 12) };
+        Localize("Manual Wi-Fi", "Kết nối Wi-Fi thủ công", value => manualWifi.Header = value);
+        wifiStack.Children.Add(UiTheme.SettingsDivider());
+        wifiStack.Children.Add(manualWifi);
+        connection.Children.Add(UiTheme.Card(wifiStack, padding: new Thickness(0), margin: new Thickness(0, 0, 0, 10), radius: 8));
 
         // === CONTROLS PAGE ===
-        edge.Width = 140;
+        controls.Children.Add(SectionHeading("Phone position", "Vị trí điện thoại"));
+        edge.Width = 136;
         var edges = Enum.GetValues<Edge>().Select(value => new ComboBoxItem { Tag = value }).ToArray();
         edge.ItemsSource = edges;
         edge.SelectedValuePath = nameof(ComboBoxItem.Tag);
@@ -442,116 +479,126 @@ internal sealed partial class MainWindow : Window
         }
         translate.Add(TranslateEdges);
         TranslateEdges();
-        var position = new StackPanel();
-        position.Children.Add(EdgePreview());
-        position.Children.Add(Field("Screen edge", "Cạnh màn hình", edge, inline: true));
-        controls.Children.Add(CardGroup("\uE7F4", "Phone position", "Vị trí điện thoại", position));
 
-        var mouse = new StackPanel();
-        pointer.Width = scroll.Width = 76;
+        var edgeTitle = new TextBlock { FontWeight = FontWeights.Medium };
+        edgeTitle.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
+        Localize("Edge", "Vị trí", v =>
+        {
+            edgeTitle.Text = v;
+            AutomationProperties.SetName(edge, v);
+        });
+        controls.Children.Add(UiTheme.SettingsCard(EdgePreview(), UiTheme.SettingsRow("\uE7F4", edgeTitle, edge)));
+
+        controls.Children.Add(SectionHeading("Mouse & scrolling", "Chuột và cuộn"));
+        pointer.Width = scroll.Width = 60;
         AutomationProperties.SetAutomationId(pointerSlider, "PointerSpeedSlider");
         AutomationProperties.SetAutomationId(scrollSlider, "ScrollSpeedSlider");
-        mouse.Children.Add(SpeedControl("Pointer speed (0.1–10)", "Tốc độ con trỏ (0.1–10)", pointer, pointerSlider));
-        mouse.Children.Add(SpeedControl("Scroll speed (0.1–10)", "Tốc độ cuộn (0.1–10)", scroll, scrollSlider));
-        Check(mouse, back, "Right click goes Back", "Chuột phải để quay lại",
-            "Use right-click as Android Back navigation (turn off for standard right-click).",
-            "Dùng chuột phải làm nút Quay lại trên Android (tắt để giữ chuột phải chuẩn).");
-        Check(mouse, invert, "Invert scrolling", "Đảo hướng cuộn",
-            "Flip vertical and horizontal wheel direction on Android.",
-            "Đảo chiều cuộn dọc và ngang khi điều khiển Android.");
-        controls.Children.Add(CardGroup("\uE962", "Mouse & scrolling", "Chuột và cuộn", mouse));
+        controls.Children.Add(UiTheme.SettingsCard(
+            SpeedControl("\uE962", "Pointer speed", "Tốc độ con trỏ", pointer, pointerSlider),
+            SpeedControl("\uE8CB", "Scroll speed", "Tốc độ cuộn", scroll, scrollSlider),
+            ToggleRow("\uE72B", back, "Right-click goes Back", "Chuột phải để quay lại",
+                "Works like Android's Back button.",
+                "Dùng như nút Quay lại trên điện thoại."),
+            ToggleRow("\uE8AB", invert, "Natural scrolling", "Đảo chiều cuộn",
+                "Reverse scroll wheel direction.",
+                "Đảo ngược hướng lăn chuột.")));
 
-        var keyboard = new StackPanel();
-        Check(keyboard, clipboard, "Share text clipboard", "Chia sẻ clipboard văn bản",
-            "Sync copied text automatically when the pointer enters or leaves the phone.",
-            "Tự động đồng bộ văn bản đã sao chép khi trỏ chuột đi qua giữa PC và điện thoại.");
-        Check(keyboard, composed, "Composed text (Microsoft IME / UniKey)", "Nhập văn bản qua bộ gõ (Microsoft / UniKey)",
-            "Shows a compact IME preview HUD while typing Vietnamese; commits on space or punctuation.",
-            "Hiện khung xem trước gọn khi gõ tiếng Việt; gửi chữ sang điện thoại khi gõ dấu cách hoặc dấu câu.");
-        controls.Children.Add(CardGroup("\uE765", "Keyboard & clipboard", "Bàn phím và clipboard", keyboard));
+        controls.Children.Add(SectionHeading("Keyboard & clipboard", "Bàn phím và bộ nhớ tạm"));
+        controls.Children.Add(UiTheme.SettingsCard(
+            ToggleRow("\uE77F", clipboard, "Shared clipboard", "Chia sẻ bộ nhớ tạm",
+                "Copy on PC, paste on phone (and back).",
+                "Copy ở PC, dán sang điện thoại và ngược lại."),
+            ToggleRow("\uE765", composed, "Vietnamese & IME typing", "Gõ tiếng Việt (UniKey / Telex)",
+                "Shows a small bar for smooth accented typing.",
+                "Hiện thanh gõ nhỏ giúp gõ dấu tiếng Việt chuẩn xác.")));
 
         // === SHORTCUTS PAGE ===
-        var escapeRow = new DockPanel();
-        var escapeKeys = UiTheme.Keycaps("Ctrl+Alt+Shift+Esc");
-        DockPanel.SetDock(escapeKeys, Dock.Right);
-        escapeRow.Children.Add(escapeKeys);
-        var escapeInfo = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+        var escapeInfo = new StackPanel();
         var escapeTitle = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 13.5 };
         escapeTitle.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
         Localize("Emergency return to PC", "Thoát khẩn cấp về PC", v => escapeTitle.Text = v);
         escapeInfo.Children.Add(escapeTitle);
-        escapeInfo.Children.Add(Caption("Always restores local mouse and keyboard immediately.", "Luôn trả lại chuột và bàn phím cho PC ngay lập tức."));
-        escapeRow.Children.Add(escapeInfo);
-        shortcuts.Children.Add(UiTheme.Card(escapeRow));
+        escapeInfo.Children.Add(Caption("Instantly brings your mouse and keyboard back to Windows.", "Đưa chuột và bàn phím quay lại Windows ngay lập tức."));
+        shortcuts.Children.Add(UiTheme.SettingsCard(UiTheme.SettingsRow("\uE72B", escapeInfo, UiTheme.Keycaps("Ctrl+Alt+Shift+Esc"))));
 
-        shortcuts.Children.Add(CardGroup("\uE700", "Android navigation", "Điều hướng Android", ShortcutRows(
+        shortcuts.Children.Add(SectionHeading("Navigation", "Điều hướng"));
+        shortcuts.Children.Add(ShortcutGridCard(
             ("\uE80F", "Home", "Màn hình chính", "Alt+H"),
             ("\uE72B", "Back", "Quay lại", "Alt+B"),
             ("\uE7C4", "Recent apps", "Ứng dụng gần đây", "Alt+R"),
             ("\uE8AB", "Switch apps", "Chuyển ứng dụng", "Alt+Tab"),
-            ("\uE962", "Back / Forward (mouse)", "Quay lại / Tiến (chuột)", "X1 / X2"),
-            ("\uEA8F", "Notifications", "Thông báo", "Alt+N"))));
-        shortcuts.Children.Add(CardGroup("\uE7F4", "Screen", "Màn hình", ShortcutRows(
+            ("\uE962", "Back / Forward", "Quay lại / Tiến", "X1 / X2"),
+            ("\uEA8F", "Notifications", "Thông báo", "Alt+N")));
+
+        shortcuts.Children.Add(SectionHeading("Screen & audio", "Màn hình & âm thanh"));
+        shortcuts.Children.Add(ShortcutGridCard(
             ("\uE708", "Sleep screen", "Tắt màn hình", "Alt+L"),
-            ("\uE706", "Brightness", "Độ sáng", "Alt+←/→"))));
-        shortcuts.Children.Add(CardGroup("\uE8D6", "Audio & media", "Âm thanh và media", ShortcutRows(
+            ("\uE706", "Brightness", "Độ sáng", "Alt+←/→"),
             ("\uE767", "Volume", "Âm lượng", "Alt+↑/↓"),
             ("\uE74F", "Mute", "Tắt tiếng", "Alt+M"),
-            ("\uE768", "Play/pause", "Phát/tạm dừng", "Alt+P"))));
+            ("\uE768", "Play / pause", "Phát / tạm dừng", "Alt+P")));
 
         // === GENERAL PAGE ===
-        var preferences = new StackPanel();
-        Check(preferences, startup, "Start with Windows", "Mở cùng Windows");
+        general.Children.Add(SectionHeading("Preferences", "Tùy chọn"));
         language.Width = 148;
-        preferences.Children.Add(Field("Language", "Ngôn ngữ", language, inline: true));
-        preferences.Children.Add(AppearanceField());
-        general.Children.Add(CardGroup("\uE713", "Preferences", "Tùy chọn", preferences));
+        var langTitle = new TextBlock { FontWeight = FontWeights.Medium };
+        langTitle.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
+        Localize("Language", "Ngôn ngữ", v => { langTitle.Text = v; AutomationProperties.SetName(language, v); });
+        var appTitle = new TextBlock { FontWeight = FontWeights.Medium };
+        appTitle.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
+        Localize("Appearance", "Giao diện", v => { appTitle.Text = v; AutomationProperties.SetName(appearance, v); });
+        general.Children.Add(UiTheme.SettingsCard(
+            ToggleRow("\uE7E8", startup, "Start with Windows", "Mở cùng Windows",
+                "Open silently in the system tray at sign-in.",
+                "Tự mở ẩn dưới khay hệ thống khi đăng nhập."),
+            UiTheme.SettingsRow("\uE774", langTitle, language),
+            UiTheme.SettingsRow("\uE793", appTitle, AppearanceField())));
 
-        var tools = new StackPanel();
+        general.Children.Add(SectionHeading("Android tools", "Công cụ Android"));
         adbStatusPill = CreateAdbPill();
-        var adbPillRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-        adbPillRow.Children.Add(adbStatusPill);
-        tools.Children.Add(adbPillRow);
+        var adbHeader = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var adbHeaderTitle = new TextBlock { FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        adbHeaderTitle.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
+        Localize("ADB setup", "Thiết lập ADB", v => adbHeaderTitle.Text = v);
+        adbHeader.Children.Add(adbHeaderTitle);
+        adbHeader.Children.Add(adbStatusPill);
+
+        var tools = new StackPanel { Margin = new Thickness(0, 10, 0, 2) };
         tools.Children.Add(Field("ADB executable", "Đường dẫn ADB", adb));
-        var chooseAdb = new WrapPanel();
-        chooseAdb.Children.Add(Button("Choose adb.exe…", "Chọn adb.exe…", () =>
+        var toolsHelp = Caption("Download Platform Tools from Google, then select the ZIP to install automatically.",
+            "Tải Platform Tools từ Google rồi chọn tệp ZIP để tự cài đặt.");
+        toolsHelp.Margin = new Thickness(0, 6, 0, 4);
+        tools.Children.Add(toolsHelp);
+        var toolsActions = new WrapPanel();
+        toolsActions.Children.Add(Button("Choose adb.exe…", "Chọn adb.exe…", () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "ADB|adb.exe", CheckFileExists = true };
             if (dialog.ShowDialog(this) == true) adb.Text = dialog.FileName;
             return Task.CompletedTask;
         }, glyph: "\uE8E5"));
-        tools.Children.Add(chooseAdb);
-        var toolsHelp = Caption("To install Android tools, download Platform Tools for Windows from Google, accept its terms, then select the ZIP.",
-            "Để cài công cụ Android, tải Platform Tools cho Windows từ Google, chấp nhận điều khoản rồi chọn tệp ZIP.");
-        toolsHelp.Margin = new Thickness(0, 6, 0, 2);
-        tools.Children.Add(toolsHelp);
-        var toolsActions = new WrapPanel();
-        toolsActions.Children.Add(Button("Download Android tools from Google", "Tải công cụ Android từ Google", () =>
+        toolsActions.Children.Add(Button("Download from Google", "Tải từ Google", () =>
         {
             Process.Start(new ProcessStartInfo("https://developer.android.com/tools/releases/platform-tools") { UseShellExecute = true });
             return Task.CompletedTask;
         }, glyph: "\uE896"));
-        toolsActions.Children.Add(Button("Select Platform Tools ZIP…", "Chọn tệp ZIP Platform Tools…", InstallAdbAsync, glyph: "\uE8F1"));
+        toolsActions.Children.Add(Button("Install from ZIP…", "Cài từ tệp ZIP…", InstallAdbAsync, glyph: "\uE8F1"));
         tools.Children.Add(toolsActions);
-        general.Children.Add(CardGroup("\uEC7A", "Android tools", "Công cụ Android", tools));
 
-        var aboutGrid = new DockPanel { LastChildFill = true };
-        var updateBtn = Button("Check for updates", "Kiểm tra bản cập nhật", CheckUpdatesAsync, glyph: "\uE895");
-        updateBtn.Margin = new Thickness(12, 0, 0, 0);
-        updateBtn.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(updateBtn, Dock.Right);
-        aboutGrid.Children.Add(updateBtn);
+        adbExpander = new Expander { Header = adbHeader, Content = tools, Margin = new Thickness(16, 12, 16, 12) };
+        general.Children.Add(UiTheme.Card(adbExpander, padding: new Thickness(0), margin: new Thickness(0, 0, 0, 10), radius: 8));
 
+        general.Children.Add(SectionHeading("About", "Giới thiệu"));
         var aboutIdentity = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        aboutIdentity.Children.Add(UiArtwork.LoadLogo(44));
+        aboutIdentity.Children.Add(UiArtwork.LoadLogo(36));
         var aboutText = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        var aboutTitle = new TextBlock { Text = $"DeskAcross {GetVersionText()}", FontSize = 14.5, FontWeight = FontWeights.SemiBold };
+        var aboutTitle = new TextBlock { Text = $"DeskAcross {GetVersionText()}", FontSize = 14, FontWeight = FontWeights.SemiBold };
         aboutTitle.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
         aboutText.Children.Add(aboutTitle);
-        aboutText.Children.Add(Caption("Windows 11 x64 experimental host", "Phiên bản thử nghiệm cho Windows 11 x64"));
+        aboutText.Children.Add(Caption("For Windows 11", "Dành cho Windows 11"));
         aboutIdentity.Children.Add(aboutText);
-        aboutGrid.Children.Add(aboutIdentity);
-        general.Children.Add(UiTheme.Card(aboutGrid));
+        var updateBtn = Button("Check for updates", "Kiểm tra cập nhật", CheckUpdatesAsync, glyph: "\uE895");
+        updateBtn.Margin = new Thickness(0);
+        general.Children.Add(UiTheme.SettingsCard(UiTheme.SettingsRow(null, aboutIdentity, updateBtn)));
 
         SelectPage(0);
     }
@@ -559,16 +606,15 @@ internal sealed partial class MainWindow : Window
     private Border CreateAdbPill()
     {
         adbPillIcon.Margin = new Thickness(0, 0, 6, 0);
-        adbPillText.FontSize = 12;
+        adbPillText.FontSize = 11.5;
         adbPillText.FontWeight = FontWeights.SemiBold;
         adbPillText.VerticalAlignment = VerticalAlignment.Center;
-        var pill = new Border
+        return new Border
         {
             CornerRadius = new CornerRadius(12),
-            Padding = new Thickness(10, 4, 10, 4),
+            Padding = new Thickness(9, 3, 9, 3),
             Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { adbPillIcon, adbPillText } }
         };
-        return pill;
     }
 
     private FrameworkElement StepRow(int step, string en, string vi)
@@ -581,17 +627,17 @@ internal sealed partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        badgeText.SetResourceReference(TextBlock.ForegroundProperty, "DeskNavActiveFg");
+        badgeText.SetResourceReference(TextBlock.ForegroundProperty, "DeskBrandAccent");
         var badge = new Border
         {
-            Width = 22,
-            Height = 22,
-            CornerRadius = new CornerRadius(11),
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(10),
             Margin = new Thickness(0, 0, 10, 0),
             VerticalAlignment = VerticalAlignment.Top,
             Child = badgeText
         };
-        badge.SetResourceReference(Border.BackgroundProperty, "DeskNavActiveBg");
+        badge.SetResourceReference(Border.BackgroundProperty, "DeskAccentSubtleBg");
         var caption = Caption(en, vi);
         caption.Margin = new Thickness(0, 1, 0, 0);
         var grid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
@@ -604,19 +650,21 @@ internal sealed partial class MainWindow : Window
         return grid;
     }
 
-    private FrameworkElement SpeedControl(string en, string vi, TextBox input, Slider slider)
+    private UIElement SpeedControl(string glyph, string en, string vi, TextBox input, Slider slider)
     {
-        var label = new Label { Target = input, Padding = new Thickness(0, 2, 0, 4) };
+        var title = new TextBlock { FontWeight = FontWeights.Medium };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
         Localize(en, vi, value =>
         {
-            label.Content = value;
+            title.Text = value;
             AutomationProperties.SetName(input, value);
             AutomationProperties.SetName(slider, value);
         });
 
         input.Padding = new Thickness(8, 5, 8, 5);
-        input.MinHeight = 32;
+        input.MinHeight = 30;
         input.VerticalAlignment = VerticalAlignment.Center;
+        input.TextAlignment = TextAlignment.Center;
 
         slider.ValueChanged += (_, e) =>
         {
@@ -637,53 +685,56 @@ internal sealed partial class MainWindow : Window
             }
         };
 
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 2) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        slider.Margin = new Thickness(0, 0, 12, 0);
-        Grid.SetColumn(slider, 0);
-        Grid.SetColumn(input, 1);
-        row.Children.Add(slider);
-        row.Children.Add(input);
+        var sliderBox = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        sliderBox.Children.Add(slider);
+        var rangeLabels = new DockPanel { Margin = new Thickness(2, 1, 2, 0) };
+        var slow = new TextBlock { FontSize = 10.5 };
+        slow.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextSecondary");
+        Localize("Slow", "Chậm", v => slow.Text = v);
+        var fast = new TextBlock { FontSize = 10.5 };
+        fast.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextSecondary");
+        Localize("Fast", "Nhanh", v => fast.Text = v);
+        DockPanel.SetDock(fast, Dock.Right);
+        rangeLabels.Children.Add(fast);
+        rangeLabels.Children.Add(slow);
+        sliderBox.Children.Add(rangeLabels);
 
-        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 4), Visibility = Visibility.Collapsed };
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        controls.Children.Add(sliderBox);
+        controls.Children.Add(input);
+
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(34, 0, 0, 4), Visibility = Visibility.Collapsed };
         note.SetResourceReference(TextBlock.ForegroundProperty, "DeskErrorFg");
         AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         validation.Add(input, note);
 
-        return new StackPanel { Margin = new Thickness(0, 0, 0, 8), Children = { label, row, note } };
+        var row = UiTheme.SettingsRow(glyph, title, controls);
+        return new StackPanel { Children = { row, note } };
     }
 
-    private StackPanel ShortcutRows(params (string Glyph, string En, string Vi, string Keys)[] rows)
+    private Border ShortcutGridCard(params (string Glyph, string En, string Vi, string Keys)[] rows)
     {
-        var panel = new StackPanel();
-        for (int i = 0; i < rows.Length; i++)
+        var grid = new UniformGrid { Columns = 2, Margin = new Thickness(6) };
+        shortcutGrids.Add(grid);
+        foreach (var (glyph, en, vi, keys) in rows)
         {
-            var (glyph, en, vi, keys) = rows[i];
-            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 6) };
+            var cell = new DockPanel { Margin = new Thickness(10, 7, 10, 7) };
             var caps = UiTheme.Keycaps(keys);
             DockPanel.SetDock(caps, Dock.Right);
-            row.Children.Add(caps);
+            cell.Children.Add(caps);
 
-            var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var icon = UiTheme.Glyph(glyph, 14, "DeskBrandAccent");
-            icon.Margin = new Thickness(0, 0, 10, 0);
-            var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 13.5 };
+            var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            var icon = UiTheme.Glyph(glyph, 14, "DeskTextSecondary");
+            icon.Margin = new Thickness(0, 0, 9, 0);
+            var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
             text.SetResourceReference(TextBlock.ForegroundProperty, "DeskTextPrimary");
             Localize(en, vi, v => text.Text = v);
             left.Children.Add(icon);
             left.Children.Add(text);
-            row.Children.Add(left);
-            panel.Children.Add(row);
-
-            if (i < rows.Length - 1)
-            {
-                var divider = new Border { Height = 1, Margin = new Thickness(24, 0, 0, 0) };
-                divider.SetResourceReference(Border.BackgroundProperty, "DeskDivider");
-                panel.Children.Add(divider);
-            }
+            cell.Children.Add(left);
+            grid.Children.Add(cell);
         }
-        return panel;
+        return UiTheme.Card(grid, padding: new Thickness(2), margin: new Thickness(0, 0, 0, 10), radius: 8);
     }
 
     private static string GetVersionText()
@@ -793,6 +844,7 @@ internal sealed partial class MainWindow : Window
         });
         foreach (var update in translate) update();
         LoadSettings(); Render();
+        ShowSavedToast();
     }
 
     private void Render()
@@ -822,7 +874,7 @@ internal sealed partial class MainWindow : Window
         device.SelectedValue = model.SelectedSerial;
         transportPanel.Visibility = model.SelectedHasBothTransports ? Visibility.Visible : Visibility.Collapsed;
         transportPanel.IsEnabled = model.Settings.Enabled;
-        transportLabel.Text = T("Transport", "Phương thức kết nối");
+        transportLabel.Text = T("Transport", "Đường kết nối");
         usbTransport.IsChecked = model.SelectedSerial is { } usb && !AdbClient.IsWirelessSerial(usb);
         wifiTransport.IsChecked = model.SelectedSerial is { } wifi && AdbClient.IsWirelessSerial(wifi);
         autoWifi.IsChecked = model.Settings.AutoPrepareWifi;
@@ -857,8 +909,8 @@ internal sealed partial class MainWindow : Window
 
         var selectedDevice = model.Devices.FirstOrDefault(d => d.Serial == model.SelectedSerial);
         heroSubtitle.Text = selectedDevice is not null
-            ? (selectedDevice.Description == selectedDevice.Serial ? selectedDevice.Serial : $"{selectedDevice.Description} ({selectedDevice.Serial})")
-            : model.SelectedSerial ?? T("No device selected", "Chưa chọn thiết bị");
+            ? selectedDevice.Description
+            : model.SelectedSerial ?? T("No phone connected", "Chưa kết nối điện thoại");
 
         errorBanner.Visibility = string.IsNullOrEmpty(model.Error) ? Visibility.Collapsed : Visibility.Visible;
         Announce(error, model.Error ?? "");
@@ -875,14 +927,18 @@ internal sealed partial class MainWindow : Window
         if (missingAdb)
         {
             adbPillIcon.Text = "\uE7BA";
-            adbPillText.Text = T("ADB not found — install or select adb.exe", "Chưa tìm thấy ADB — hãy cài hoặc chọn adb.exe");
-            UiTheme.UpdatePillColors(adbStatusPill, adbPillIcon, adbPillText, "DeskWarnBg", "DeskWarnFg");
+            adbPillText.Text = T("Setup needed", "Cần thiết lập");
+            adbStatusPill.SetResourceReference(Border.BackgroundProperty, "DeskWarnBg");
+            adbPillIcon.SetResourceReference(TextBlock.ForegroundProperty, "DeskWarnFg");
+            adbPillText.SetResourceReference(TextBlock.ForegroundProperty, "DeskWarnFg");
         }
         else
         {
             adbPillIcon.Text = "\uE73E";
-            adbPillText.Text = T("Android tools ready", "Công cụ Android sẵn sàng");
-            UiTheme.UpdatePillColors(adbStatusPill, adbPillIcon, adbPillText, "DeskSuccessBg", "DeskSuccessFg");
+            adbPillText.Text = T("Ready", "Sẵn sàng");
+            adbStatusPill.SetResourceReference(Border.BackgroundProperty, "DeskSuccessBg");
+            adbPillIcon.SetResourceReference(TextBlock.ForegroundProperty, "DeskSuccessFg");
+            adbPillText.SetResourceReference(TextBlock.ForegroundProperty, "DeskSuccessFg");
         }
     }
 
