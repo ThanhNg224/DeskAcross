@@ -5,12 +5,16 @@
 <p align="center">Previously released as DeskBridge.</p>
 
 <p align="center">
-Use your Mac's mouse and keyboard on your Android phone or tablet.<br>
+Use your Mac or Windows PC's mouse and keyboard on your Android phone or tablet.<br>
 Push the pointer off the edge of the screen and it appears on the phone. Push it back and it returns.
 </p>
 
 <p align="center">
 <a href="https://github.com/ThanhNg224/DeskAcross/releases/latest/download/DeskAcross.zip"><b>Download for Mac</b></a>
+ ·
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe"><b>Download for Windows</b></a>
+ ·
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip">Windows Portable ZIP</a>
  ·
 <a href="https://github.com/ThanhNg224/DeskAcross/releases">All releases</a>
 </p>
@@ -18,6 +22,8 @@ Push the pointer off the edge of the screen and it appears on the phone. Push it
 ---
 
 ## Get started
+
+> **Using Windows 11?** Download the [Windows 11 x64 Installer](https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe) or [Portable ZIP](https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip), and follow the [Windows setup guide](https://github.com/ThanhNg224/DeskAcross/blob/windows/windows/README.md) ([Release Notes](https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0)).
 
 You'll need an Apple Silicon Mac running macOS 14 or later, an Android phone or tablet running Android 13 or later, and a USB cable that supports data.
 
