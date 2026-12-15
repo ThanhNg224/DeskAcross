@@ -1,6 +1,7 @@
 using System.Text;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Markup;
 using System.Windows.Media;
 
 namespace DeskAcross.Windows;
@@ -30,11 +31,14 @@ internal sealed class ControlWindow : Window
         Cursor = Cursors.None;
         editor = new TextBox
         {
-            Width = 480, MaxHeight = 120, TextWrapping = TextWrapping.Wrap,
+            MinWidth = 240, MaxWidth = 520, MaxHeight = 120, TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(24), Padding = new Thickness(16), FontSize = 20,
+            Margin = new Thickness(24), Padding = new Thickness(2, 0, 2, 0), FontSize = 18,
+            Foreground = Brushes.White, CaretBrush = UiTheme.Freeze(Color.FromRgb(56, 189, 248)),
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Cursor = Cursors.None, Visibility = composedMode ? Visibility.Visible : Visibility.Collapsed,
-            IsUndoEnabled = false
+            IsUndoEnabled = false,
+            Template = ComposerTemplate()
         };
         Content = editor;
         editor.AddHandler(TextCompositionManager.PreviewTextInputStartEvent, new TextCompositionEventHandler((_, e) => { composing = true; activeComposition = e.TextComposition; UpdateHasPendingText(); }), true);
@@ -111,6 +115,31 @@ internal sealed class ControlWindow : Window
         clearing = true; editor.Clear(); clearing = false; composing = false; activeComposition = null; UpdateHasPendingText();
     }
     private void UpdateHasPendingText() => hasPendingText = composing || editor.Text.Length > 0;
+
+    private static ControlTemplate ComposerTemplate()
+    {
+        const string xaml = """
+            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             TargetType="TextBox">
+              <Border CornerRadius="14" Background="#EB161B24" BorderBrush="#9918C5C2" BorderThickness="1.5" Padding="14,10">
+                <Border.Effect>
+                  <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.45" Color="#000000" />
+                </Border.Effect>
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" CornerRadius="6" Background="#2618C5C2" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="&#xE765;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="#5EEAD4" VerticalAlignment="Center" Margin="0,0,5,0" />
+                      <TextBlock Text="IME" FontSize="11" FontWeight="SemiBold" Foreground="#5EEAD4" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Focusable="False" />
+                </DockPanel>
+              </Border>
+            </ControlTemplate>
+            """;
+        return (ControlTemplate)XamlReader.Parse(xaml);
+    }
 
     private void RouteKey(KeyEventArgs e, bool down)
     {

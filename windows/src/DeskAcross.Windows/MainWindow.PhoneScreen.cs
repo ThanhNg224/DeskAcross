@@ -23,11 +23,18 @@ internal sealed partial class MainWindow
 
     private FrameworkElement PhoneScreenControls()
     {
-        var panel = new StackPanel();
+        var panel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
         var actions = new WrapPanel();
-        var open = new Button { Margin = new Thickness(0, 8, 8, 0), MinHeight = 36, Padding = new Thickness(14, 6, 14, 6) };
+        var openLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var open = new Button
+        {
+            Margin = new Thickness(0, 8, 8, 0),
+            MinHeight = 34,
+            Padding = new Thickness(12, 6, 12, 6),
+            Content = UiTheme.IconButtonContent("\uE7F4", openLabel)
+        };
         System.Windows.Automation.AutomationProperties.SetAutomationId(open, "ShowPhoneScreen");
-        var close = Button("Close phone screen", "Đóng màn hình điện thoại", model.ClosePhoneScreenAsync);
+        var close = Button("Close phone screen", "Đóng màn hình điện thoại", model.ClosePhoneScreenAsync, glyph: "\uE711");
         open.Click += async (_, _) =>
         {
             try { await ShowPhoneScreenAsync(); }
@@ -38,11 +45,14 @@ internal sealed partial class MainWindow
         panel.Children.Add(actions);
         var hint = Caption("Optional: select scrcpy.exe from a trusted installation. Screen-edge control pauses while the phone window is open.",
             "Tùy chọn: chọn scrcpy.exe từ bộ cài đáng tin cậy. Điều khiển qua cạnh màn hình tạm dừng khi cửa sổ điện thoại mở.");
+        hint.Margin = new Thickness(0, 6, 0, 0);
         panel.Children.Add(hint);
         void Update()
         {
-            open.Content = model.PhoneScreenOpen ? T("Show phone screen", "Hiện màn hình điện thoại")
+            string label = model.PhoneScreenOpen ? T("Show phone screen", "Hiện màn hình điện thoại")
                 : T("Open phone screen…", "Mở màn hình điện thoại…");
+            openLabel.Text = label;
+            System.Windows.Automation.AutomationProperties.SetName(open, label);
             open.IsEnabled = model.PhoneScreenOpen || model.Connected;
             close.Visibility = model.PhoneScreenOpen ? Visibility.Visible : Visibility.Collapsed;
             hint.Visibility = model.Connected && !model.PhoneScreenOpen ? Visibility.Visible : Visibility.Collapsed;

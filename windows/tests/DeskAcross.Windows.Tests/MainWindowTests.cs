@@ -90,4 +90,48 @@ public sealed partial class AppModelTests
     [InlineData("Infinity", false)]
     public void SpeedDraftUsesTheSettingsRange(string input, bool accepted) =>
         Assert.Equal(accepted, MainWindow.TrySpeed(input, out _));
+
+    [Fact]
+    public void PolishedUiSupportsStageClickSliderSyncNavigationAndLogo() => Sta(async () =>
+    {
+        var logo = Assert.IsType<Image>(UiArtwork.LoadLogo(32));
+        Assert.NotNull(logo.Source);
+
+        var runner = new Runner { Devices = "A device" };
+        var settings = new Settings { PreferredSerial = "A", Edge = DeskAcross.Core.Edge.Right, AdbPath = Environment.ProcessPath! };
+        await using var model = new AppModel(settings, new Input(), path => new DeskAcross.Core.AdbClient(path, runner),
+            _ => new DeskAcross.Core.DeviceSession(new Backend(), options: new() { HeartbeatInterval = TimeSpan.FromMinutes(1) }),
+            settings.AdbPath, Dispatcher.CurrentDispatcher, _ => { }, (_, _, serial) => new FakeScreen(serial));
+        var window = new MainWindow(model);
+        try
+        {
+            await model.RefreshAsync();
+            var shell = Assert.IsType<Grid>(window.Content);
+            var controls = Descendants(shell).ToArray();
+            T Find<T>(string id) where T : FrameworkElement =>
+                Assert.Single(controls.OfType<T>(), c => AutomationProperties.GetAutomationId(c) == id);
+
+            // Navigation switching
+            var navControls = Find<Button>("Nav_Controls");
+            var navGeneral = Find<Button>("Nav_General");
+            navControls.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var edgeSlotLeft = Find<Button>("EdgeSlot_Left");
+            edgeSlotLeft.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var edgeCombo = controls.OfType<ComboBox>().First(c => Equals(c.SelectedValue, DeskAcross.Core.Edge.Left));
+            Assert.Equal(DeskAcross.Core.Edge.Left, edgeCombo.SelectedValue);
+
+            // Slider <-> TextBox 2-way sync
+            var pointerSlider = Find<Slider>("PointerSpeedSlider");
+            var pointerBox = Assert.Single(controls.OfType<TextBox>(), input =>
+                AutomationProperties.GetName(input).StartsWith("Pointer speed", StringComparison.Ordinal));
+            pointerSlider.Value = 3.5;
+            Assert.Equal("3.5", pointerBox.Text);
+            pointerBox.Text = "2.4";
+            Assert.Equal(2.4, pointerSlider.Value, 1);
+
+            navGeneral.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.NotNull(window.TryFindResource("DeskCardBg"));
+        }
+        finally { window.Close(); }
+    });
 }

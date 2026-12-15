@@ -45,4 +45,5 @@ internal static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] internal static extern nint OpenInputDesktop(uint flags, bool inherit, uint access);
     [DllImport("user32.dll")] internal static extern bool CloseDesktop(nint desktop);
     [DllImport("user32.dll", SetLastError = true)] internal static extern bool SwitchDesktop(nint desktop);
+    [DllImport("dwmapi.dll")] internal static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 }

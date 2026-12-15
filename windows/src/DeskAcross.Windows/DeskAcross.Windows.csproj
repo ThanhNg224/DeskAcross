@@ -17,6 +17,9 @@
     <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../../docs/logo.png" LogicalName="DeskAcross.Windows.Assets.logo.png" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../DeskAcross.Core/DeskAcross.Core.csproj" />
     <InternalsVisibleTo Include="DeskAcross.Windows.Tests" />
   </ItemGroup>
