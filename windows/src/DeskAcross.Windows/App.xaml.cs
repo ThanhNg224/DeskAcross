@@ -47,7 +47,7 @@ public partial class App : Application
             menu.Items.Add(toggle);
             var restore = menu.Items.Add(settings.Language == "vi" ? "Trả điều khiển về PC" : "Return control to PC", null, (_, _) => model.ReturnLocal());
             var quit = menu.Items.Add(settings.Language == "vi" ? "Thoát" : "Quit", null, async (_, _) => await QuitAsync());
-            tray = new Forms.NotifyIcon { Icon = LoadAppIcon(), Text = "DeskAcross · experimental", ContextMenuStrip = menu, Visible = true };
+            tray = new Forms.NotifyIcon { Icon = LoadAppIcon(), Text = "DeskAcross", ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += (_, args) => { if (args.Button == Forms.MouseButtons.Left) ShowMain(); };
             model.Changed += () =>
             {

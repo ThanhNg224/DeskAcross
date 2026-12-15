@@ -8,15 +8,15 @@ Push the pointer off the edge of your screen and it appears on your phone. Push 
 </p>
 
 <p align="center">
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v0.1.0-alpha.1/DeskAcross-Setup-x64.exe"><b>Download Installer (Recommended)</b></a>
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe"><b>Download Installer (Recommended)</b></a>
  ·
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v0.1.0-alpha.1/DeskAcross-windows-x64.zip">Portable ZIP</a>
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip">Portable ZIP</a>
  ·
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v0.1.0-alpha.1">Release Notes</a>
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0">Release Notes</a>
 </p>
 
 > [!NOTE]
-> **Preview release (`0.1.0-alpha.1`):** Automated builds, unit tests, and initial Windows 11 x64 + Android 13 checks have passed. Full hardware acceptance across all matrix scenarios is still tracked in [the Windows acceptance record](../docs/WINDOWS_ACCEPTANCE.md) and [issues #11–#14](https://github.com/ThanhNg224/DeskAcross/issues).
+> **Windows 11 x64 (`1.0.0`):** Automated builds, unit tests, and initial Windows 11 x64 + Android 13 checks have passed. Extended multi-device acceptance tracking is recorded in [the Windows acceptance record](../docs/WINDOWS_ACCEPTANCE.md) and [issues #11–#14](https://github.com/ThanhNg224/DeskAcross/issues).
 
 ---
 
@@ -38,7 +38,7 @@ Push the pointer off the edge of your screen and it appears on your phone. Push 
 | **`DeskAcross-windows-x64.zip`** | Portable use | Extract the entire ZIP into a writable folder (keep `deskacross-server.jar` next to `DeskAcross.Windows.exe`) and launch `DeskAcross.Windows.exe`. |
 
 > [!NOTE]
-> Preview builds are not code-signed yet. If Windows SmartScreen appears on first launch, click **More info → Run anyway** (do not turn off Windows security globally).
+> Releases are not code-signed yet. If Windows SmartScreen appears on first launch, click **More info → Run anyway** (do not turn off Windows security globally).
 
 ### 2. Connect your Android phone
 
@@ -113,7 +113,7 @@ Quit DeskBridge from the system tray before running `DeskAcross-Setup-x64.exe`, 
 - **Locked phone:** Moving the mouse wakes a sleeping screen, but does not unlock your PIN/biometrics.
 - **Clipboard:** Text only (images and files are not synced).
 - **Single active phone:** If multiple phones are connected, select which one to control in **Connection**.
-- **Preview acceptance status:** Formal long-session soak and full Vietnamese IME verification across target apps remain tracked in [the Windows acceptance record](../docs/WINDOWS_ACCEPTANCE.md).
+- **Acceptance tracking:** Extended long-session soak and full multi-app IME acceptance remain tracked in [the Windows acceptance record](../docs/WINDOWS_ACCEPTANCE.md).
 
 ---
 
@@ -156,7 +156,7 @@ dotnet build DeskAcross.slnx -c Release --no-restore --warnaserror
 
 - Develop Windows changes on `windows` (never merge the entire `windows` branch into `main`).
 - Port shared `server/` or protocol v1 fixes selectively and verify on both branches.
-- Platform versions and release tags remain independent (`vX.Y.Z` for macOS Latest, `windows-v0.1.0-alpha.N` prereleases for Windows).
+- Platform versions and release tags remain independent (`vX.Y.Z` for macOS Latest, `windows-vX.Y.Z` for Windows releases).
 - Session logs are written to `%LOCALAPPDATA%\DeskAcross\session.log` (operation names and exception types only; never input, clipboard text, or session tokens).
 
 | Milestone | Progress | Tracking |
