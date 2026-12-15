@@ -10,13 +10,13 @@ Push the pointer off the edge of the screen and it appears on the phone. Push it
 </p>
 
 <p align="center">
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/latest/download/DeskAcross.zip"><b>Download for Mac</b></a>
- ·
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe"><b>Download for Windows</b></a>
- ·
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip">Windows Portable ZIP</a>
- ·
-<a href="https://github.com/ThanhNg224/DeskAcross/releases">All releases</a>
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/latest/download/DeskAcross.zip"><img src="docs/buttons/download-mac.svg" height="42" alt="Download for Mac"></a>
+&nbsp;
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe"><img src="docs/buttons/download-windows.svg" height="42" alt="Download for Windows"></a>
+&nbsp;
+<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip"><img src="docs/buttons/download-windows-portable.svg" height="42" alt="Portable ZIP (.zip)"></a>
+&nbsp;
+<a href="https://github.com/ThanhNg224/DeskAcross/releases"><img src="docs/buttons/all-releases.svg" height="42" alt="All Releases"></a>
 </p>
 
 ---
@@ -24,6 +24,18 @@ Push the pointer off the edge of the screen and it appears on the phone. Push it
 ## Get started
 
 > **Using Windows 11?** Download the [Windows 11 x64 Installer](https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe) or [Portable ZIP](https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip), and follow the [Windows setup guide](https://github.com/ThanhNg224/DeskAcross/blob/windows/windows/README.md) ([Release Notes](https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0)).
+
+<details>
+<summary>Preview Windows 11 Fluent UI (Dark & Light)</summary>
+<br>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/windows-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/windows-light.png">
+    <img src="docs/screenshots/windows-light.png" width="760" alt="DeskAcross for Windows 11 app window">
+  </picture>
+</p>
+</details>
 
 You'll need an Apple Silicon Mac running macOS 14 or later, an Android phone or tablet running Android 13 or later, and a USB cable that supports data.
 

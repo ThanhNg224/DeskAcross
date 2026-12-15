@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="44" viewBox="0 0 216 44" role="img" aria-label="Download for Windows">
+  <defs>
+    <linearGradient id="winBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1683dc"/>
+      <stop offset="100%" stop-color="#005fb8"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="214.5" height="42.5" rx="10" fill="url(#winBg)" stroke="#4da3ec" stroke-width="1.2"/>
+  <!-- Windows 11 4-pane logo -->
+  <g fill="#ffffff" transform="translate(19, 14.5)">
+    <rect x="0" y="0" width="6.8" height="6.8" rx="1"/>
+    <rect x="8.2" y="0" width="6.8" height="6.8" rx="1"/>
+    <rect x="0" y="8.2" width="6.8" height="6.8" rx="1"/>
+    <rect x="8.2" y="8.2" width="6.8" height="6.8" rx="1"/>
+  </g>
+  <text x="45" y="26.8" fill="#ffffff" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" letter-spacing="-0.1">Download for Windows</text>
+</svg>
