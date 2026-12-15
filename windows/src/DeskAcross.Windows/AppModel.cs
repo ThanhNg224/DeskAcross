@@ -17,7 +17,7 @@ internal sealed class AppModel : IAsyncDisposable
     private readonly Func<AdbClient, DeviceSession> makeSession;
     private readonly string serverJar;
     private readonly Action<Settings> saveSelection;
-    private readonly InputMailbox mailbox = new();
+    private readonly InputMailbox mailbox = new(TimeSpan.FromMilliseconds(8));
     private readonly CancellationTokenSource lifetime = new();
     private readonly DispatcherTimer discovery = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer desktopWatch = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -36,7 +36,7 @@ internal sealed class AppModel : IAsyncDisposable
     private string? autoWifiAttemptSerial;
     private int autoWifiAttempts;
     private DateTimeOffset autoWifiRetryAfter;
-    private bool autoWifiAllowsEntry;
+    private bool nonDisruptiveWork;
     private bool disposing;
     private bool entering;
     private Task releaseVisit = Task.CompletedTask;
@@ -56,7 +56,7 @@ internal sealed class AppModel : IAsyncDisposable
     public bool CanResumeAutoWifi => Settings.AutoPrepareWifi && !AutoWifiInProgress && selectedPhysicalId is not null &&
         (Settings.AutoWifiSuppressedPhysicalId == "*" || Settings.AutoWifiSuppressedPhysicalId == selectedPhysicalId) &&
         SelectedSerial is { } serial && !AdbClient.IsWirelessSerial(serial);
-    internal bool InputAvailableDuringWork => !PhoneScreenOpen && (!operations.Busy || (AutoWifiInProgress && autoWifiAllowsEntry));
+    internal bool InputAvailableDuringWork => !PhoneScreenOpen && (!operations.Busy || nonDisruptiveWork);
     public bool Connected => session?.Connected == true && sessionSerial == SelectedSerial;
     private string? sessionSerial;
     private string? selectedPhysicalId;
@@ -113,7 +113,7 @@ internal sealed class AppModel : IAsyncDisposable
     private async Task RunConnectionAsync(Func<CancellationToken, Task> action, bool supersede = true)
     {
         if (disposing) return;
-        if (supersede && AutoWifiInProgress) autoWifiAllowsEntry = false;
+        if (supersede) nonDisruptiveWork = false;
         try
         {
             await operations.RunAsync(action, supersede);
@@ -191,6 +191,10 @@ internal sealed class AppModel : IAsyncDisposable
     public Task RefreshAsync() => RunConnectionAsync(RefreshCoreAsync, supersede: false);
     private async Task RefreshCoreAsync(CancellationToken ct)
     {
+        // Keep edge entry responsive while polling ADB for an already-connected device.
+        nonDisruptiveWork = Connected && !PhoneScreenOpen;
+        try
+        {
         var adb = makeAdb(Settings.AdbPath);
         var rawDevices = await adb.ListDevicesAsync(ct);
         ct.ThrowIfCancellationRequested();
@@ -206,12 +210,14 @@ internal sealed class AppModel : IAsyncDisposable
         string? switched = null;
         if (!verified && session is not null)
         {
+            nonDisruptiveWork = false;
             ReturnLocal();
             await DisconnectCoreAsync();
             ct.ThrowIfCancellationRequested();
         }
         if (!verified && Settings.Enabled && nextAttempt != DateTimeOffset.MaxValue && SelectedSerial is not null)
         {
+            nonDisruptiveWork = false;
             var alternate = AdbClient.Alternate(SelectedSerial, selectedPhysicalId, devices);
             if (alternate is not null)
             {
@@ -226,6 +232,7 @@ internal sealed class AppModel : IAsyncDisposable
             !rawDevices.Any(d => d.Serial == endpoint && d.State == "device") &&
             AdbClient.TryWifiEndpoint(endpoint, out var host, out var port))
         {
+            nonDisruptiveWork = false;
             Status = "Reconnecting"; Notify();
             await adb.ConnectWifiAsync(host, port, ct);
             ct.ThrowIfCancellationRequested();
@@ -242,7 +249,7 @@ internal sealed class AppModel : IAsyncDisposable
             if (autoWifiAttemptSerial != selected.Serial) { autoWifiAttemptSerial = selected.Serial; autoWifiAttempts = 0; autoWifiRetryAfter = DateTimeOffset.MinValue; }
             if (autoWifiAttempts < 3 && DateTimeOffset.UtcNow >= autoWifiRetryAfter)
             {
-                autoWifiAttempts++; AutoWifiInProgress = true; autoWifiAllowsEntry = true; AutoWifiStatus = "Preparing Wi-Fi"; Notify();
+                autoWifiAttempts++; AutoWifiInProgress = true; nonDisruptiveWork = true; AutoWifiStatus = "Preparing Wi-Fi"; Notify();
                 try
                 {
                     bool needsRestart = await adb.WifiPreparationNeedsRestartAsync(selected.Serial, ct);
@@ -254,7 +261,7 @@ internal sealed class AppModel : IAsyncDisposable
                             autoWifiAttempts--; AutoWifiStatus = "Wi-Fi will be prepared after control returns";
                             return;
                         }
-                        autoWifiAllowsEntry = false;
+                        nonDisruptiveWork = false;
                         ReturnLocal(); await DisconnectCoreAsync(); ct.ThrowIfCancellationRequested();
                     }
                     await adb.PrepareWifiAsync(selected.Serial, needsRestart, ct);
@@ -276,7 +283,7 @@ internal sealed class AppModel : IAsyncDisposable
                     autoWifiRetryAfter = DateTimeOffset.UtcNow.AddSeconds(autoWifiAttempts == 1 ? 30 : 120);
                     AppLog.Write("automatic-wifi-failed", e);
                 }
-                finally { autoWifiAllowsEntry = false; AutoWifiInProgress = false; }
+                finally { nonDisruptiveWork = false; AutoWifiInProgress = false; }
                 ct.ThrowIfCancellationRequested();
                 await RefreshCoreAsync(ct);
                 return;
@@ -296,6 +303,7 @@ internal sealed class AppModel : IAsyncDisposable
         var ready = Devices.Where(d => d.State == "device").ToArray();
         if (!Connected)
         {
+            nonDisruptiveWork = false;
             Status = !Settings.Enabled ? "Disabled" : SelectedSerial is not null && !ready.Any(d => d.Serial == SelectedSerial)
                 ? "Selected device unavailable" : ready.Length == 0 ? "No authorized device" : "Ready";
             if (Settings.Enabled && ready.Any(d => d.Serial == SelectedSerial) && DateTimeOffset.UtcNow >= nextAttempt)
@@ -305,6 +313,8 @@ internal sealed class AppModel : IAsyncDisposable
                 if (switched is not null) Status = switched;
             }
         }
+        }
+        finally { nonDisruptiveWork = false; }
     }
     public Task SelectDeviceAsync(string? serial)
     {
@@ -437,9 +447,13 @@ internal sealed class AppModel : IAsyncDisposable
             if (visit != Volatile.Read(ref generation) || session != active || !Connected || !Settings.Enabled)
             { input.CancelCrossing(); return; }
             previousForeground = Native.GetForegroundWindow(); returnDisplay = display;
+            var park = new Native.Point(display.Bounds.Left + display.Bounds.Width / 2, display.Bounds.Top + display.Bounds.Height / 2);
+            var shieldBounds = Settings.ComposedText
+                ? display.Bounds
+                : new Native.Rect { Left = park.X - 32, Top = park.Y - 32, Right = park.X + 32, Bottom = park.Y + 32 };
             shield = new ControlWindow(Settings.ComposedText, Queue);
             shield.FocusLost += ReturnLocal;
-            shield.Place(display.Bounds);
+            shield.Place(shieldBounds);
             string? clipboard = null;
             if (Settings.ShareClipboard)
                 clipboard = System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : "";
@@ -451,7 +465,6 @@ internal sealed class AppModel : IAsyncDisposable
                 if (active.Remote) await active.LeaveAsync();
                 return;
             }
-            var park = new Native.Point(display.Bounds.Left + display.Bounds.Width / 2, display.Bounds.Top + display.Bounds.Height / 2);
             Native.SetCursorPos(park.X, park.Y);
             var clip = new Native.Rect { Left = park.X, Top = park.Y, Right = park.X + 1, Bottom = park.Y + 1 };
             if (!Native.ClipCursor(ref clip)) throw new System.ComponentModel.Win32Exception();
@@ -489,7 +502,7 @@ internal sealed class AppModel : IAsyncDisposable
         if (returnDisplay is not null)
         {
             var point = DesktopGeometry.Return(returnDisplay.Bounds, Settings.Edge, along ?? 0.5f);
-            Native.SetCursorPos(point.X, point.Y); returnDisplay = null;
+            Native.SetCursorPos(point.X, point.Y); input.SyncLocalCursor(point); returnDisplay = null;
         }
         if (previousForeground != 0) { Native.SetForegroundWindow(previousForeground); previousForeground = 0; }
         Status = Connected ? "Connected" : "Disconnected";
@@ -536,7 +549,7 @@ internal sealed class AppModel : IAsyncDisposable
                         }
                         if (rejectedShortcuts.Contains(command.ShortcutId)) continue;
                     }
-                    if (Settings.ComposedText && command.Kind is CommandKind.Move or CommandKind.Button or CommandKind.Scroll)
+                    if (Settings.ComposedText && shield?.HasPendingText == true && command.Kind is CommandKind.Move or CommandKind.Button or CommandKind.Scroll)
                     {
                         // Finish an uncommitted word before pointer movement can cause Android EXIT.
                         var text = await dispatcher.InvokeAsync(() =>

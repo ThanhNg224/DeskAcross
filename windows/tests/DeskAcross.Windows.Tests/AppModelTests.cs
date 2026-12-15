@@ -111,6 +111,28 @@ public sealed partial class AppModelTests
     });
 
     [Fact]
+    public void InputRemainsAvailableDuringBackgroundRefreshWhenConnected() => Sta(async () =>
+    {
+        await using var app = new Harness();
+        app.Runner.Devices = "A device";
+        app.Runner.Identities["A"] = "PHONE-123";
+        await app.Model.RefreshAsync();
+        Assert.True(app.Model.Connected);
+
+        app.Runner.ListGate = Signal();
+        var refresh = app.Model.RefreshAsync();
+        await app.Runner.ListStarted.Task;
+        Assert.True(app.Model.Connected);
+        Assert.True(app.Model.InputAvailableDuringWork);
+
+        var disconnect = app.Model.DisconnectAsync();
+        Assert.False(app.Model.InputAvailableDuringWork);
+        app.Runner.ListGate.SetResult();
+        await Task.WhenAll(refresh, disconnect);
+        Assert.False(app.Model.Connected);
+    });
+
+    [Fact]
     public void AutoWifiWaitsWhilePhoneIsControlled() => Sta(async () =>
     {
         await using var app = new Harness();
@@ -477,8 +499,15 @@ public sealed partial class AppModelTests
         public readonly Dictionary<string, string> Identities = [];
         public TaskCompletionSource? WifiGate;
         public readonly TaskCompletionSource WifiStarted = Signal();
+        public TaskCompletionSource? ListGate;
+        public readonly TaskCompletionSource ListStarted = Signal();
         public async Task<ProcessResult> RunAsync(string executable, IReadOnlyList<string> arguments, CancellationToken ct)
         {
+            if (arguments[0] == "devices")
+            {
+                ListStarted.TrySetResult();
+                if (ListGate is not null) await ListGate.Task;
+            }
             if (arguments[0] == "connect")
             {
                 WifiConnects++;

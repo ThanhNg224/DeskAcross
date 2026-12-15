@@ -9,18 +9,22 @@ internal sealed class ControlWindow : Window
 {
     private readonly TextBox editor;
     private bool composing, clearing;
+    private volatile bool hasPendingText;
     private TextComposition? activeComposition;
     private readonly bool composedMode;
     private readonly Action<InputCommand> send;
     private readonly Dictionary<Key, int> forwardedKeys = new();
     private readonly HashSet<Key> localKeys = new();
     public nint Handle => new WindowInteropHelper(this).Handle;
+    public bool HasPendingText => hasPendingText;
     public event Action? FocusLost;
 
     public ControlWindow(bool composedMode, Action<InputCommand> send)
     {
         this.composedMode = composedMode; this.send = send;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = -32000; Top = -32000; Width = 1; Height = 1;
         AllowsTransparency = true; Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
         ShowInTaskbar = false; Topmost = true; ShowActivated = composedMode;
         Cursor = Cursors.None;
@@ -33,15 +37,15 @@ internal sealed class ControlWindow : Window
             IsUndoEnabled = false
         };
         Content = editor;
-        editor.AddHandler(TextCompositionManager.PreviewTextInputStartEvent, new TextCompositionEventHandler((_, e) => { composing = true; activeComposition = e.TextComposition; }), true);
-        editor.AddHandler(TextCompositionManager.PreviewTextInputUpdateEvent, new TextCompositionEventHandler((_, e) => { composing = true; activeComposition = e.TextComposition; }), true);
+        editor.AddHandler(TextCompositionManager.PreviewTextInputStartEvent, new TextCompositionEventHandler((_, e) => { composing = true; activeComposition = e.TextComposition; UpdateHasPendingText(); }), true);
+        editor.AddHandler(TextCompositionManager.PreviewTextInputUpdateEvent, new TextCompositionEventHandler((_, e) => { composing = true; activeComposition = e.TextComposition; UpdateHasPendingText(); }), true);
         // TextBox handles TextInput itself; observe handled events to finish IME composition.
         editor.AddHandler(TextCompositionManager.TextInputEvent, new TextCompositionEventHandler((_, _) =>
         {
-            composing = false; activeComposition = null;
+            composing = false; activeComposition = null; UpdateHasPendingText();
             Dispatcher.BeginInvoke(() => CommitDelimited());
         }), true);
-        editor.TextChanged += (_, _) => { if (!clearing && !composing) CommitDelimited(); };
+        editor.TextChanged += (_, _) => { UpdateHasPendingText(); if (!clearing && !composing) CommitDelimited(); };
         editor.PreviewKeyDown += (_, e) => RouteKey(e, true);
         editor.PreviewKeyUp += (_, e) => RouteKey(e, false);
         Deactivated += (_, _) => { if (composedMode && IsVisible) FocusLost?.Invoke(); };
@@ -104,8 +108,9 @@ internal sealed class ControlWindow : Window
 
     public void Cancel()
     {
-        clearing = true; editor.Clear(); clearing = false; composing = false; activeComposition = null;
+        clearing = true; editor.Clear(); clearing = false; composing = false; activeComposition = null; UpdateHasPendingText();
     }
+    private void UpdateHasPendingText() => hasPendingText = composing || editor.Text.Length > 0;
 
     private void RouteKey(KeyEventArgs e, bool down)
     {

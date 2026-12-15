@@ -22,7 +22,10 @@ internal static class DesktopGeometry
         return displays;
     }
 
-    public static DisplayArea? Crossing(IReadOnlyList<DisplayArea> displays, Native.Point p, Native.Point previous, Edge edge)
+    public static DisplayArea? Crossing(IReadOnlyList<DisplayArea> displays, Native.Point p, Native.Point previous, Edge edge) =>
+        CrossingDelta(displays, p, p.X - previous.X, p.Y - previous.Y, edge);
+
+    public static DisplayArea? CrossingDelta(IReadOnlyList<DisplayArea> displays, Native.Point p, int dx, int dy, Edge edge)
     {
         foreach (var display in displays)
         {
@@ -30,10 +33,10 @@ internal static class DesktopGeometry
             if (p.X < b.Left || p.X >= b.Right || p.Y < b.Top || p.Y >= b.Bottom) continue;
             var crossing = edge switch
             {
-                Edge.Left => p.X <= b.Left && p.X < previous.X,
-                Edge.Right => p.X >= b.Right - 1 && p.X > previous.X,
-                Edge.Top => display.Primary && p.Y <= b.Top && p.Y < previous.Y,
-                Edge.Bottom => display.Primary && p.Y >= b.Bottom - 1 && p.Y > previous.Y,
+                Edge.Left => p.X <= b.Left && dx < 0,
+                Edge.Right => p.X >= b.Right - 1 && dx > 0,
+                Edge.Top => display.Primary && p.Y <= b.Top && dy < 0,
+                Edge.Bottom => display.Primary && p.Y >= b.Bottom - 1 && dy > 0,
                 _ => false
             };
             if (!crossing) continue;

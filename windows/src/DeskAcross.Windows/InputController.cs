@@ -17,6 +17,7 @@ internal interface IInputController : IDisposable
     void Engage(bool useComposer, nint handle);
     void Release();
     void CancelCrossing();
+    void SyncLocalCursor(Native.Point point) { }
 }
 
 internal sealed class InputController : IInputController
@@ -36,7 +37,7 @@ internal sealed class InputController : IInputController
     private nint composerHandle;
     private IReadOnlyList<DisplayArea> displays = [];
     private int crossingPending;
-    private Native.Point previous;
+    private long previousPacked;
     private Settings settings = new();
     public bool Remote => remote;
     public event Action<DisplayArea, Native.Point>? Crossing;
@@ -70,6 +71,9 @@ internal sealed class InputController : IInputController
         Interlocked.Exchange(ref crossingPending, 0);
     }
     public void CancelCrossing() => Interlocked.Exchange(ref crossingPending, 0);
+    public void SyncLocalCursor(Native.Point point) => Volatile.Write(ref previousPacked, Pack(point));
+    private static long Pack(Native.Point point) => ((long)point.X << 32) | (uint)point.Y;
+    private static Native.Point Unpack(long packed) => new((int)(packed >> 32), (int)packed);
 
     private void Run()
     {
@@ -84,7 +88,8 @@ internal sealed class InputController : IInputController
             mouseHook = Native.SetWindowsHookEx(14, mouseCallback, module, 0);
             keyboardHook = Native.SetWindowsHookEx(13, keyboardCallback, module, 0);
             if (mouseHook == 0 || keyboardHook == 0) throw new Win32Exception();
-            Native.GetCursorPos(out previous);
+            Native.GetCursorPos(out var initial);
+            SyncLocalCursor(initial);
             ready.TrySetResult();
             Forms.Application.Run();
         }
@@ -130,10 +135,11 @@ internal sealed class InputController : IInputController
         }
         if ((int)wParam == 0x200 && (data.Flags & 1) == 0 && settings.Enabled)
         {
+            var previous = Unpack(Volatile.Read(ref previousPacked));
             var display = DesktopGeometry.Crossing(displays, data.Point, previous, settings.Edge);
             if (display is not null && Interlocked.CompareExchange(ref crossingPending, 1, 0) == 0)
                 Crossing?.Invoke(display, data.Point);
-            previous = data.Point;
+            SyncLocalCursor(data.Point);
         }
         return Native.CallNextHookEx(mouseHook, code, wParam, lParam);
     }
@@ -179,7 +185,6 @@ internal sealed class InputController : IInputController
 
     private void RawInput(nint handle)
     {
-        if (!remote) return;
         uint header = (uint)Marshal.SizeOf<Native.RawHeader>(), size = 0;
         uint minimumSize = header + (uint)Marshal.SizeOf<Native.RawMouse>();
         if (Native.GetRawInputData(handle, 0x10000003, 0, ref size, header) == uint.MaxValue || size < minimumSize || size > rawInputBufferCapacity) return;
@@ -187,8 +192,19 @@ internal sealed class InputController : IInputController
         var rawHeader = Marshal.PtrToStructure<Native.RawHeader>(rawInputBuffer);
         if (rawHeader.Type != 0 || rawHeader.Size < minimumSize || rawHeader.Size > rawInputBufferCapacity) return;
         var mouse = Marshal.PtrToStructure<Native.RawMouse>(rawInputBuffer + (int)header);
-        if ((mouse.Flags & 1) == 0 && (mouse.X != 0 || mouse.Y != 0))
+        if ((mouse.Flags & 1) != 0 || (mouse.X == 0 && mouse.Y == 0)) return;
+        if (remote)
+        {
             Command?.Invoke(new(CommandKind.Move, mouse.X, mouse.Y));
+            return;
+        }
+        // Check raw outward deltas too: Windows clamps cursor coordinates at the screen boundary.
+        if (settings.Enabled && Native.GetCursorPos(out var current))
+        {
+            var display = DesktopGeometry.CrossingDelta(displays, current, mouse.X, mouse.Y, settings.Edge);
+            if (display is not null && Interlocked.CompareExchange(ref crossingPending, 1, 0) == 0)
+                Crossing?.Invoke(display, current);
+        }
     }
 
     public void Dispose()

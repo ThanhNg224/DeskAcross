@@ -56,6 +56,18 @@ public sealed class AdapterTests
         Assert.Equal(-1908, point.X); Assert.Equal(979, point.Y);
     }
     [Fact]
+    public void CrossingDeltaTriggersWhenAlreadyAtExposedEdge()
+    {
+        var main = Display(0, 0, 2560, 1440, true);
+        var left = Display(-1080, -312, 0, 1608);
+        Assert.Equal(main, DesktopGeometry.CrossingDelta([main, left], new(1200, 1439), 0, 3, Edge.Bottom));
+        Assert.Null(DesktopGeometry.CrossingDelta([main, left], new(1200, 1439), 0, 0, Edge.Bottom));
+        Assert.Null(DesktopGeometry.CrossingDelta([main, left], new(1200, 1439), 0, -2, Edge.Bottom));
+        Assert.Null(DesktopGeometry.CrossingDelta([main, left], new(-500, 1607), 0, 3, Edge.Bottom));
+        Assert.Null(DesktopGeometry.CrossingDelta([main, left], new(0, 500), -3, 0, Edge.Left));
+        Assert.Equal(left, DesktopGeometry.CrossingDelta([main, left], new(-1080, 500), -3, 0, Edge.Left));
+    }
+    [Fact]
     public async Task MailboxCoalescesOnlyWithinAVisitAndPreservesButtons()
     {
         using var queue = new InputMailbox();
@@ -67,6 +79,49 @@ public sealed class AdapterTests
         Assert.Equal(8, (await queue.TakeAsync(default)).X);
         Assert.Equal(2, (await queue.TakeAsync(default)).Generation);
     }
+    [Fact]
+    public async Task MailboxPacesRapidMovesAndFlushesImmediatelyBeforeNonMove()
+    {
+        var clock = new ManualTimeProvider();
+        using var queue = new InputMailbox(TimeSpan.FromMilliseconds(16), clock);
+        queue.Add(new(CommandKind.Move, 2, 3, Generation: 1));
+        var first = await queue.TakeAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal((2f, 3f), (first.X, first.Y));
+
+        queue.Add(new(CommandKind.Move, 4, 5, Generation: 1));
+        var secondTask = queue.TakeAsync(default);
+        await clock.TimerCreated.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.False(secondTask.IsCompleted);
+
+        queue.Add(new(CommandKind.Move, 6, 7, Generation: 1));
+        Assert.False(secondTask.IsCompleted);
+
+        queue.Add(new(CommandKind.Button, Code: 1, Down: true, Generation: 1));
+        var second = await secondTask.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal((10f, 12f), (second.X, second.Y));
+        var button = await queue.TakeAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(CommandKind.Button, button.Kind);
+
+        queue.Add(new(CommandKind.Move, 1, 1, Generation: 1));
+        var afterButton = await queue.TakeAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal((1f, 1f), (afterButton.X, afterButton.Y));
+    }
+    [Fact]
+    public void ComposerTracksHasPendingText() => Sta(() =>
+    {
+        var composer = new ControlWindow(true, _ => { });
+        var editor = (TextBox)composer.Content;
+        Assert.False(composer.HasPendingText);
+        editor.Text = "tie";
+        Assert.True(composer.HasPendingText);
+        Assert.Equal("tie", composer.TakePendingText());
+        Assert.False(composer.HasPendingText);
+        editor.Text = "abc";
+        Assert.True(composer.HasPendingText);
+        composer.Cancel();
+        Assert.False(composer.HasPendingText);
+        composer.Close();
+    });
     [Fact]
     public void SettingsRejectCorruptionAtThePersistenceBoundary()
     {
@@ -141,5 +196,24 @@ public sealed class AdapterTests
         var thread = new Thread(() => { try { action(); } catch (Exception error) { failure = error; } });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        private readonly long ticks = 1_000_000;
+        private readonly TaskCompletionSource timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task TimerCreated => timerCreated.Task;
+        public override long GetTimestamp() => ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            timerCreated.TrySetResult();
+            return new NoopTimer();
+        }
+        private sealed class NoopTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 }
