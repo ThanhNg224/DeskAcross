@@ -16,7 +16,7 @@ mkdir -p "$OUT"
 if [ "$#" -gt 0 ]; then AVDS=("$@"); else AVDS=(deskbridge-api34 deskbridge-api35 deskbridge-api36); fi
 
 spike() { ANDROID_SERIAL="$EMU" "$ROOT/scripts/run_on_device.sh" com.deskacross.server.PointerSpike "$@" 2>&1; }
-top() { adb -s "$EMU" shell dumpsys activity activities | grep -m1 topResumedActivity; }
+top() { adb -s "$EMU" shell dumpsys activity activities | grep topResumedActivity | sed -n '1p'; }
 
 boot() {
     nohup emulator -avd "$1" -port "$PORT" -no-window -no-audio -no-snapshot -gpu swiftshader_indirect \
@@ -67,11 +67,11 @@ check() {
     local untrusted
     untrusted="$(adb -s "$EMU" logcat -d | grep -c 'Untrusted touch due to occlusion by /2000')"
     [ "$untrusted" = 0 ] || { echo "untrusted touch occlusion x$untrusted"; return; }
-    top | grep -q dialer || { echo "click did not open the Phone app ($out)"; return; }
+    top | grep dialer >/dev/null || { echo "click did not open the Phone app ($out)"; return; }
 
     spike key 4 >> "$log"
     sleep 2
-    top | grep -q dialer && { echo "Back key did not leave the Phone app"; return; }
+    top | grep dialer >/dev/null && { echo "Back key did not leave the Phone app"; return; }
     return 0
 }
 

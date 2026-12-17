@@ -7,7 +7,7 @@ set -euo pipefail
 NAME="DeskBridge Dev"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
 
-if security find-identity -p codesigning "$KEYCHAIN" | grep -q "$NAME"; then
+if security find-identity -p codesigning "$KEYCHAIN" | grep "$NAME" >/dev/null; then
   echo "Identity \"$NAME\" already exists."
   exit 0
 fi

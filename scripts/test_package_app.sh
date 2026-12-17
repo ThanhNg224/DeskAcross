@@ -65,8 +65,8 @@ fi
 [ "$(<"$TEST_ROOT/build/DeskAcross.app/sentinel")" = old ]
 "$TEST_ROOT/scripts/package_app.sh" >/dev/null
 grep -q -- '--force --sign 111' "$TEST_ROOT/codesign.log"
-sed -n '1p' "$TEST_ROOT/codesign.log" | grep -q '/Contents/Helpers/scrcpy$'
-sed -n '2p' "$TEST_ROOT/codesign.log" | grep -q '/DeskAcross.app$'
+sed -n '1p' "$TEST_ROOT/codesign.log" | grep '/Contents/Helpers/scrcpy$' >/dev/null
+sed -n '2p' "$TEST_ROOT/codesign.log" | grep '/DeskAcross.app$' >/dev/null
 grep -q -- '--verify --deep --strict' "$TEST_ROOT/codesign.log"
 PLIST="$TEST_ROOT/build/DeskAcross.app/Contents/Info.plist"
 [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$PLIST")" = DeskAcross ]
