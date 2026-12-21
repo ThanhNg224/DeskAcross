@@ -8,15 +8,11 @@ Push the pointer off the edge of your screen and it appears on your phone. Push 
 </p>
 
 <p align="center">
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe"><img src="../docs/buttons/download-windows.svg" height="42" alt="Download for Windows"></a>
-&nbsp;
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip"><img src="../docs/buttons/download-windows-portable.svg" height="42" alt="Portable ZIP (.zip)"></a>
-&nbsp;
-<a href="https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0"><img src="../docs/buttons/all-releases.svg" height="42" alt="All Releases"></a>
+  <a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe"><img src="../docs/buttons/download-windows.svg" width="220" height="44" alt="Download for Windows (installer)"></a>
 </p>
 
 <p align="center">
-  <sub>Windows 11 x64 · <a href="https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0">Release notes (windows-v1.0.0)</a> · <a href="../README.md">Also available for macOS</a></sub>
+  <a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip">Portable ZIP</a> · <a href="https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0">Windows release notes</a> · <a href="https://github.com/ThanhNg224/DeskAcross/tree/main">Also available for macOS</a>
 </p>
 
 <p align="center">
