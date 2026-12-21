@@ -1,21 +1,31 @@
-# DeskAcross for Windows (experimental)
+<p align="center"><img src="docs/logo.png" width="128" alt="DeskAcross logo"></p>
 
-Previously named DeskBridge.
+<h1 align="center">DeskAcross</h1>
 
-DeskAcross for Windows is an experimental Windows 11 x64 host, built independently with C#/.NET 10 and WPF. It uses the same Java Android server and protocol as the macOS app. The Windows CI build and automated checks pass; interactive Windows and physical-device acceptance are still pending.
+<p align="center">
+Use your Mac or Windows PC’s mouse and keyboard on your Android phone or tablet.<br>
+Move the pointer past the edge of your desktop to control your phone. Move it back to return.
+</p>
 
-The default `main` branch contains the stable macOS ARM64 app. See the [macOS README](https://github.com/ThanhNg224/DeskAcross/tree/main) for that version. This `windows` branch is the source for Windows development. See the [Windows guide](windows/README.md), [acceptance record](docs/WINDOWS_ACCEPTANCE.md), and GitHub milestones for [P1](https://github.com/ThanhNg224/DeskAcross/milestone/1), [P2](https://github.com/ThanhNg224/DeskAcross/milestone/2), and [P3](https://github.com/ThanhNg224/DeskAcross/milestone/3).
+<p align="center">
+  <a href="https://github.com/ThanhNg224/DeskAcross/releases/latest/download/DeskAcross.zip"><img src="docs/buttons/download-mac.svg" width="220" height="44" alt="Download for macOS (ZIP)"></a>
+  &nbsp;
+  <a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-Setup-x64.exe"><img src="docs/buttons/download-windows.svg" width="220" height="44" alt="Download for Windows (installer)"></a>
+</p>
 
-## Requirements
+<p align="center">
+  <a href="https://github.com/ThanhNg224/DeskAcross/tree/main">macOS setup</a> · <a href="windows/README.md">Windows setup</a><br>
+  <a href="https://github.com/ThanhNg224/homebrew-deskacross">Homebrew for macOS</a> · <a href="https://github.com/ThanhNg224/DeskAcross/releases/download/windows-v1.0.0/DeskAcross-windows-x64.zip">Portable ZIP for Windows</a> · <a href="https://github.com/ThanhNg224/DeskAcross/releases">All releases</a>
+</p>
 
-- Windows 11 x64.
-- Android 13 or newer with USB debugging enabled.
-- Android SDK Platform Tools (`adb.exe`) available on `PATH` or selected in DeskAcross Settings.
+## Windows 11 x64
 
-## Download and run
+Start with the [Windows setup guide](windows/README.md) for USB, Wi-Fi, shortcuts and optional screen mirroring. You’ll need an Android 13+ device and a USB data cable for first setup.
 
-Open [Windows CI runs](https://github.com/ThanhNg224/DeskAcross/actions/workflows/windows.yml?query=branch%3Awindows). Choose the latest successful run on `windows` and download its `DeskAcross-windows-x64-…` artifact. The artifact contains a portable ZIP and a setup executable. Windows builds are experimental.
+**Windows 1.0.0** has an installer and a portable ZIP; use the links above rather than downloading CI artifacts. See the [release notes](https://github.com/ThanhNg224/DeskAcross/releases/tag/windows-v1.0.0) and the [device acceptance record](docs/WINDOWS_ACCEPTANCE.md) for what’s been tested.
 
-Download the complete ZIP artifact and extract all its contents to a writable folder. Keep the included server JAR beside `DeskAcross.Windows.exe`, then run the executable. Authorize USB debugging on the phone when prompted. Press **Ctrl+Alt+Shift+Esc** to return control to Windows immediately.
+## For developers
 
-See the [Windows guide](windows/README.md) for detailed usage and development instructions, and the [acceptance record](docs/WINDOWS_ACCEPTANCE.md) for current verification status.
+This branch contains the Windows host (C# / .NET 10 / WPF) and the shared plain-Java Android server. See the [Windows build and test guide](windows/README.md#for-developers). The [`main` branch](https://github.com/ThanhNg224/DeskAcross/tree/main) is the macOS release line; the two releases are versioned independently.
+
+Previously released as DeskBridge.
