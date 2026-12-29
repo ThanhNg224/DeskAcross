@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.1 (2026-12-29)
+
+- Fixed the missing status icon while controlling the phone, refined Dark Mode surface hierarchy and inactive window dimming, and upgraded the composing IME preview pill for Light and Dark Mode.
+- Made the phone placement diagram more compact and directly clickable, kept the status header controls stable across all tabs, and unified **Control + Esc** keycap styling across the header, shortcuts, and menu bar.
+- Improved VoiceOver labels and grouping, switched **Manual Wi-Fi** to a native disclosure group with deferred validation, and kept **Automatically prepare Wi-Fi** visible above the fold at the default window size.
+- Refined first-run onboarding (step indicator, clearer Accessibility prompt timing, and repair banner) and added quick phone and USB/Wi-Fi switching to the menu bar popover.
+- Applied saved theme preferences immediately during background or login launches and kept the window open if Accessibility access is missing.
+
 ## 1.6.0 (2026-11-30)
 
 - DeskBridge is now **DeskAcross**. Download `DeskAcross.zip` or install with `brew install --cask thanhng224/deskacross/deskacross`.

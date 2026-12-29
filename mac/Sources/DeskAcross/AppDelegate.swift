@@ -13,10 +13,7 @@ import os
         AppAppearance.applyStored()
         let launchedAtLogin = LoginItem.isEnabled && ProcessInfo.processInfo.systemUptime < Self.loginLaunchWindow
         guard launchedAtLogin else { return }
-        let defaults = UserDefaults.standard
-        let previouslyOnboarded = defaults.bool(forKey: "hasCompletedOnboarding")
-            || defaults.string(forKey: "preferredSerial") != nil
-        if previouslyOnboarded, !Permissions.accessibilityGranted {
+        if !Permissions.accessibilityGranted {
             return
         }
         // SwiftUI opens the window at launch; close it again so a login start is quiet.
