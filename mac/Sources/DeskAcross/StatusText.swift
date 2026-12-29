@@ -39,7 +39,7 @@ enum StatusText {
     }
 
     static func controlling(_ name: String) -> String {
-        String(localized: "Controlling \(name). Press ⌃⎋ to give the mouse back to the Mac.")
+        String(localized: "Controlling \(name). Press Control + Esc to return the pointer to your Mac.")
     }
 
     static func notAuthorized(_ state: String) -> String {

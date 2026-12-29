@@ -15,7 +15,7 @@
 "Disconnected from %@" = "Đã ngắt kết nối với %@";
 "Preparing connection…" = "Đang chuẩn bị kết nối…";
 "Connection cancelled" = "Đã hủy kết nối";
-"Controlling %@. Press ⌃⎋ to give the mouse back to the Mac." = "Đang điều khiển %@. Nhấn ⌃⎋ để trả chuột về Mac.";
+"Controlling %@. Press Control + Esc to return the pointer to your Mac." = "Đang điều khiển %@. Nhấn Control + Esc để trả chuột về Mac.";
 "Allow this Mac on the phone (%@)" = "Hãy cho phép máy Mac này trên điện thoại (%@)";
 "The phone refused input. On Xiaomi, turn on “USB debugging (Security settings)”." = "Điện thoại từ chối nhận thao tác. Trên Xiaomi, hãy bật “Gỡ lỗi USB (Cài đặt bảo mật)”.";
 "The phone disconnected. Check the cable or Wi-Fi, then try again." = "Đã mất kết nối với điện thoại. Kiểm tra cáp hoặc Wi-Fi rồi thử lại.";
@@ -48,7 +48,7 @@
 "Opening phone screen…" = "Đang mở màn hình điện thoại…";
 "Bring phone screen forward" = "Đưa cửa sổ lên trước";
 "Close phone screen" = "Đóng màn hình điện thoại";
-"Open scrcpy from the Dock, or close the phone screen and open it again." = "Mở scrcpy từ Dock hoặc đóng màn hình điện thoại rồi mở lại.";
+"Open scrcpy from the Dock, or close the phone screen and open it again. Moving across the screen edge is paused." = "Mở scrcpy từ Dock hoặc đóng màn hình điện thoại rồi mở lại. Rê chuột qua mép đang tạm dừng.";
 "Moving across the screen edge is paused." = "Rê chuột qua mép đang tạm dừng.";
 "Closing phone screen…" = "Đang đóng màn hình điện thoại…";
 "Close" = "Đóng";
@@ -59,6 +59,9 @@
 
 /* Setup checklist */
 "Set up DeskAcross" = "Thiết lập DeskAcross";
+"Needs attention" = "Cần kiểm tra";
+"Step %lld of 3" = "Bước %lld/3";
+"If DeskAcross is already enabled after an update, turn it off and on again—or remove and re-add it—in Accessibility." = "Nếu DeskAcross đã bật sau khi cập nhật, hãy tắt rồi bật lại—hoặc xóa và thêm lại—trong mục Trợ năng.";
 "Allow Accessibility access" = "Cấp quyền Trợ năng";
 "Turn on DeskAcross in Accessibility so it can use your mouse and keyboard to control the phone." = "Bật DeskAcross trong mục Trợ năng để dùng chuột và bàn phím điều khiển điện thoại.";
 "Open Settings for Accessibility" = "Mở cài đặt Trợ năng";

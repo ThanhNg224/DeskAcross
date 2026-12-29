@@ -3,18 +3,15 @@ import SwiftUI
 struct MirrorControls: View {
     let model: AppModel
     var expandsPrimaryAction = false
+    var showsHints = true
 
     var body: some View {
         switch model.mirrorPhase {
         case .idle, .disconnected:
             VStack(alignment: .leading, spacing: 8) {
                 primaryAction("Open phone screen", enabled: model.canOpenMirror)
-                if !model.isEnabled {
-                    hint("Enable DeskAcross to open the phone screen.")
-                } else if model.isOperatingWireless || model.installingADB {
-                    hint("Wait for the connection to finish before opening the phone screen.")
-                } else if !model.canOpenMirror {
-                    hint("Connect your phone to open its screen.")
+                if showsHints, let text = Self.hintText(for: model) {
+                    hint(text)
                 }
             }
         case .opening:
@@ -29,20 +26,53 @@ struct MirrorControls: View {
                     Button("Close") { model.closeMirror() }
                         .accessibilityLabel("Close phone screen")
                 }
-                if model.mirrorPhase == .focusFailed {
-                    hint("Open scrcpy from the Dock, or close the phone screen and open it again.")
+                if showsHints {
+                    if model.mirrorPhase == .focusFailed {
+                        hint("Open scrcpy from the Dock, or close the phone screen and open it again.")
+                    }
+                    hint("Moving across the screen edge is paused.")
                 }
-                hint("Moving across the screen edge is paused.")
             }
         case .closing:
             primaryAction("Closing phone screen…", enabled: false, showsProgress: true)
         case .notInstalled:
-            hint("Reinstall DeskAcross to restore the phone screen files.")
+            if showsHints {
+                hint("Reinstall DeskAcross to restore the phone screen files.")
+            } else {
+                primaryAction("Open phone screen", enabled: false)
+            }
         case .failed:
             VStack(alignment: .leading, spacing: 8) {
                 primaryAction("Try again", enabled: model.canOpenMirror)
-                hint("Could not show the phone screen. Check the phone connection and try again.")
+                if showsHints {
+                    hint("Could not show the phone screen. Check the phone connection and try again.")
+                }
             }
+        }
+    }
+
+    static func hintText(for model: AppModel) -> LocalizedStringKey? {
+        switch model.mirrorPhase {
+        case .idle, .disconnected:
+            if !model.isEnabled {
+                "Enable DeskAcross to open the phone screen."
+            } else if model.isOperatingWireless || model.installingADB {
+                "Wait for the connection to finish before opening the phone screen."
+            } else if !model.canOpenMirror {
+                "Connect your phone to open its screen."
+            } else {
+                nil
+            }
+        case .opening, .closing:
+            nil
+        case .open:
+            "Moving across the screen edge is paused."
+        case .focusFailed:
+            "Open scrcpy from the Dock, or close the phone screen and open it again. Moving across the screen edge is paused."
+        case .notInstalled:
+            "Reinstall DeskAcross to restore the phone screen files."
+        case .failed:
+            "Could not show the phone screen. Check the phone connection and try again."
         }
     }
 

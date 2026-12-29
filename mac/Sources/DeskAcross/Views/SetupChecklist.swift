@@ -5,20 +5,36 @@ import UniformTypeIdentifiers
 /// Live checklist of what DeskAcross needs. Shown in Connection until everything is ready.
 struct SetupChecklist: View {
     let model: AppModel
+    @AppStorage("hasRequestedAccessibility") private var hasRequestedAccessibility = false
 
     private var setup: SetupState {
         model.setup
     }
 
+    private var isRepairState: Bool {
+        model.hasCompletedOnboarding || setup.needsInputMonitoringHelp
+    }
+
     var body: some View {
-        Section("Set up DeskAcross") {
+        Section {
             if !setup.accessibility {
                 task("Allow Accessibility access") {
                     Text(
                         "Turn on DeskAcross in Accessibility so it can use your mouse and keyboard to control the phone."
                     )
+                    if hasRequestedAccessibility {
+                        Text(
+                            "If DeskAcross is already enabled after an update, turn it off and on again—or remove and re-add it—in Accessibility."
+                        )
+                        .foregroundStyle(.secondary)
+                    }
                     Button("Open Settings for Accessibility") {
-                        Permissions.openSettings(.accessibility)
+                        if !hasRequestedAccessibility {
+                            hasRequestedAccessibility = true
+                            Permissions.requestAccessibility()
+                        } else {
+                            Permissions.openSettings(.accessibility)
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -52,6 +68,16 @@ struct SetupChecklist: View {
                 }
             } else {
                 deviceTask
+            }
+        } header: {
+            HStack(spacing: 8) {
+                Text(isRepairState ? LocalizedStringKey("Needs attention") : LocalizedStringKey("Set up DeskAcross"))
+                Spacer(minLength: 8)
+                if !isRepairState, let step = setup.onboardingStep {
+                    Text("Step \(step) of 3")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

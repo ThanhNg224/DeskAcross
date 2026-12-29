@@ -23,6 +23,22 @@ struct SetupState: Equatable {
         return captureFailed
     }
 
+    var onboardingStep: Int? {
+        if !accessibility {
+            return 1
+        }
+        if !adbFound {
+            return 2
+        }
+        if needsInputMonitoringHelp {
+            return nil
+        }
+        if case .ready = device {
+            return nil
+        }
+        return 3
+    }
+
     var isComplete: Bool {
         guard accessibility, !captureFailed, adbFound, case .ready = device else { return false }
         return true

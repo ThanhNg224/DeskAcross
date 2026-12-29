@@ -45,6 +45,8 @@ final class AppModel {
     private(set) var selectedPhoneTransports: [AdbDevice] = []
     private(set) var automaticSwitchMessage: String?
     private(set) var detectedDifferentPhone: DetectedPhone?
+    var pendingDetectedPhone: DetectedPhone?
+    private(set) var hasCompletedOnboarding: Bool
     private(set) var activePhone: AdbDevice?
     private(set) var pendingPhone: AdbDevice?
     var wirelessIP = ""
@@ -96,8 +98,26 @@ final class AppModel {
         !isOperatingWireless && (try? wirelessInput()) != nil
     }
 
+    var canSubmitWireless: Bool {
+        !isOperatingWireless && !wirelessIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var canRetryConnection: Bool {
         isEnabled && !isOperatingWireless && activePhone == nil && pendingPhone == nil && selectedPhone != nil
+    }
+
+    var wirelessIPError: String? {
+        guard !wirelessIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        do { _ = try ADBBridge.wirelessTarget(ip: wirelessIP, port: 5555); return nil }
+        catch { return wirelessMessage(for: error) }
+    }
+
+    var wirelessPortError: String? {
+        let trimmed = wirelessPort.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let port = Int(trimmed), (1 ... 65535).contains(port) else {
+            return wirelessMessage(for: ADBError.invalidWirelessPort)
+        }
+        return nil
     }
 
     var wirelessInputError: String? {
@@ -159,6 +179,7 @@ final class AppModel {
     }
 
     @ObservationIgnored private let settings: Settings
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let dependencies: AppDependencies
     @ObservationIgnored private let integratesWithSystem: Bool
     @ObservationIgnored private let pollsAutomatically: Bool
@@ -198,20 +219,27 @@ final class AppModel {
     @ObservationIgnored private var mirrorDraining: Task<Void, Never>?
 
     init(settings: Settings = Settings(), dependencies: AppDependencies = AppDependencies(),
-         integratesWithSystem: Bool = true, pollsAutomatically: Bool = true)
+         integratesWithSystem: Bool = true, pollsAutomatically: Bool = true,
+         defaults: UserDefaults = .standard)
     {
         self.settings = settings
+        self.defaults = defaults
         self.dependencies = dependencies
         self.integratesWithSystem = integratesWithSystem
         self.pollsAutomatically = pollsAutomatically
-        prefs = settings.values
+        let initialPrefs = settings.values
+        prefs = initialPrefs
+        let storedOnboarding = defaults.bool(forKey: "hasCompletedOnboarding")
+        hasCompletedOnboarding = storedOnboarding
+            || initialPrefs.preferredSerial != nil
+            || initialPrefs.preferredPhysicalID != nil
         launchAtLogin = integratesWithSystem ? LoginItem.isEnabled : false
         if !prefs.enabled {
             phase = .paused; status = StatusText.paused
         }
         if integratesWithSystem {
             applyDockIcon()
-            Permissions.requestAccessibility()
+            setup.accessibility = dependencies.accessibility()
             NotificationCenter.default.addObserver(
                 forName: NSApplication.willTerminateNotification, object: nil, queue: .main
             ) { [weak self] _ in
@@ -314,6 +342,26 @@ final class AppModel {
         }
         selectDevice(serial: option.phone.serial, physicalID: option.phone.physicalID)
         return nil
+    }
+
+    @discardableResult
+    func requestPhoneSelection(_ id: PhoneOption.ID) -> Bool {
+        if let detected = choosePhone(id) {
+            pendingDetectedPhone = detected
+            return true
+        }
+        pendingDetectedPhone = nil
+        return false
+    }
+
+    func confirmDetectedPhone() {
+        guard let phone = pendingDetectedPhone else { return }
+        pendingDetectedPhone = nil
+        useDetectedPhone(phone)
+    }
+
+    func cancelDetectedPhoneConfirmation() {
+        pendingDetectedPhone = nil
     }
 
     func selectDevice(serial: String?, physicalID: String? = nil) {
@@ -755,7 +803,14 @@ final class AppModel {
                 .waiting(selectedPhone?.connectionLabel ?? phone.connectionLabel)
         case .none: setup.device = .none
         }
+        markOnboardingCompleteIfReady()
         return pick
+    }
+
+    private func markOnboardingCompleteIfReady() {
+        guard setup.isComplete, !hasCompletedOnboarding else { return }
+        hasCompletedOnboarding = true
+        defaults.set(true, forKey: "hasCompletedOnboarding")
     }
 
     // MARK: - Session
@@ -807,6 +862,7 @@ final class AppModel {
         case .starting: break
         case .local, .remote:
             setup.captureFailed = false
+            markOnboardingCompleteIfReady()
             connectionErrorDetails = nil
             activePhone = phone
             pendingPhone = nil

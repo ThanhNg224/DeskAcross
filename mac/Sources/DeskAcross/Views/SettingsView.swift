@@ -24,14 +24,22 @@ enum SettingsPane: CaseIterable {
 }
 
 struct SettingsView: View {
+    private enum WifiField: Hashable {
+        case ip, port
+    }
+
+    @Environment(\.controlActiveState) private var controlActiveState
     @Bindable var model: AppModel
     @Binding var pane: SettingsPane
     @Binding var appearance: AppAppearance
     @State private var showingManualWifi = false
     @State private var confirmingADBRestart = false
-    @State private var detectedPhoneToConfirm: AppModel.DetectedPhone?
-    @State private var confirmingDetectedPhone = false
     @State private var confirmingAutoWifi = false
+    @State private var hoveredPhoneID: PhoneOption.ID?
+    @FocusState private var focusedWifiField: WifiField?
+    @State private var touchedWifiIP = false
+    @State private var touchedWifiPort = false
+    @State private var wifiSubmitAttempted = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -54,19 +62,40 @@ struct SettingsView: View {
         .frame(minWidth: 480, idealWidth: 800, minHeight: 440, idealHeight: 660)
         .onChange(of: model.wirelessIP) { model.wirelessErrorMessage = nil }
         .onChange(of: model.wirelessPort) { model.wirelessErrorMessage = nil }
+        .onChange(of: focusedWifiField) { oldValue, newValue in
+            if oldValue == .ip, newValue != .ip, !model.wirelessIP.isEmpty {
+                touchedWifiIP = true
+            }
+            if oldValue == .port, newValue != .port {
+                touchedWifiPort = true
+            }
+        }
+        .onChange(of: model.wirelessOperation) { oldValue, newValue in
+            if oldValue != .idle, newValue == .idle, model.wirelessIP.isEmpty {
+                touchedWifiIP = false
+                touchedWifiPort = false
+                wifiSubmitAttempted = false
+            }
+        }
         .alert("Restart ADB server?", isPresented: $confirmingADBRestart) {
             Button("Cancel", role: .cancel) {}
             Button("Restart ADB") { model.restartADB() }
         } message: {
             Text("This temporarily disconnects all devices and other apps using ADB. They may need to reconnect.")
         }
-        .alert("Use detected phone?", isPresented: $confirmingDetectedPhone) {
-            Button("Cancel", role: .cancel) {}
-            Button("Use phone") {
-                if let phone = detectedPhoneToConfirm {
-                    model.useDetectedPhone(phone)
+        .alert(
+            "Use detected phone?",
+            isPresented: Binding(
+                get: { model.pendingDetectedPhone != nil },
+                set: { presented in
+                    if !presented {
+                        model.cancelDetectedPhoneConfirmation()
+                    }
                 }
-            }
+            )
+        ) {
+            Button("Cancel", role: .cancel) { model.cancelDetectedPhoneConfirmation() }
+            Button("Use phone") { model.confirmDetectedPhone() }
         } message: {
             Text("A different phone is using this connection. Switch control to it?")
         }
@@ -120,17 +149,25 @@ struct SettingsView: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .accessibilityLabel("Settings section")
         .controlSize(.large)
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
+    }
+
+    private var showsHeaderControlsRow: Bool {
+        model.hasCompletedOnboarding || model.setup.isComplete || phoneScreenSuspendsHandoff
+            || model.selectedPhone != nil
+    }
+
+    private var hidesEarlyOnboardingSections: Bool {
+        !model.hasCompletedOnboarding && (!model.setup.accessibility || !model.setup.adbFound || model.installingADB)
     }
 
     private var detail: some View {
         VStack(spacing: 0) {
             StatusHeader(
                 model: model,
-                showsMirrorControls: pane == .connection && (model.setup.isComplete || phoneScreenSuspendsHandoff)
+                showsControlsRow: showsHeaderControlsRow
             )
             if pane != .connection, model.isOperatingWireless || model.wirelessErrorMessage != nil {
                 HStack(spacing: 8) {
@@ -138,7 +175,13 @@ struct SettingsView: View {
                         ProgressView().controlSize(.small)
                         wirelessProgress
                     } else if let error = model.wirelessErrorMessage {
-                        Label(error, systemImage: "exclamationmark.circle")
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.circle")
+                                .foregroundStyle(.red)
+                                .accessibilityHidden(true)
+                            Text(verbatim: error)
+                                .foregroundStyle(.primary)
+                        }
                     }
                     Spacer()
                     Button("Show connection") { pane = .connection }
@@ -146,6 +189,8 @@ struct SettingsView: View {
                 .font(.callout)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
+                .background(.bar)
+                .overlay(alignment: .bottom) { Divider() }
             }
             form
         }
@@ -160,17 +205,19 @@ struct SettingsView: View {
                 } else if model.phase == .connected || model.phase == .controlling {
                     handoffSection
                 }
-                phoneSection
-                connectionSection
-                if let details = model.connectionErrorDetails {
-                    Section {
-                        DisclosureGroup("Technical details") {
-                            Text(verbatim: details)
-                                .textSelection(.enabled)
+                if !hidesEarlyOnboardingSections {
+                    phoneSection
+                    connectionSection
+                    if let details = model.connectionErrorDetails {
+                        Section {
+                            DisclosureGroup("Technical details") {
+                                Text(verbatim: details)
+                                    .textSelection(.enabled)
+                            }
                         }
                     }
+                    wirelessSection
                 }
-                wirelessSection
             case .controls:
                 controls
             case .shortcuts:
@@ -203,7 +250,13 @@ struct SettingsView: View {
     private var handoffSection: some View {
         Section("Control your phone") {
             PhonePlacementView(edge: $model.prefs.edge)
-            if !phoneScreenSuspendsHandoff {
+            if let mirrorHint = MirrorControls.hintText(for: model),
+               model.mirrorPhase != .idle, model.mirrorPhase != .disconnected
+            {
+                Text(mirrorHint)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if !phoneScreenSuspendsHandoff {
                 Text(handoffHint)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -248,32 +301,29 @@ struct SettingsView: View {
     @ViewBuilder
     private var shortcuts: some View {
         Section("Control") {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Return pointer to Mac")
-                Text("Control + Esc")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Return pointer to Mac: Control + Escape")
+            shortcutRow(
+                "Return pointer to Mac",
+                keys: ["Control", "Esc"],
+                spokenKeys: "Control + Escape"
+            )
         }
         Section("Android navigation") {
-            shortcutRow("Home", "⌥H")
-            shortcutRow("Back", "⌥B")
-            shortcutRow("Recent apps", "⌥R")
-            shortcutRow("Switch apps", "⌥Tab")
-            shortcutRow("Notification panel", "⌥N")
+            shortcutRow("Home", keys: ["⌥H"], spokenKeys: "Option + H")
+            shortcutRow("Back", keys: ["⌥B"], spokenKeys: "Option + B")
+            shortcutRow("Recent apps", keys: ["⌥R"], spokenKeys: "Option + R")
+            shortcutRow("Switch apps", keys: ["⌥Tab"], spokenKeys: "Option + Tab")
+            shortcutRow("Notification panel", keys: ["⌥N"], spokenKeys: "Option + N")
         }
         Section("Screen") {
-            shortcutRow("Sleep screen", "⌥L")
-            shortcutRow("Brightness up", "⌥→")
-            shortcutRow("Brightness down", "⌥←")
+            shortcutRow("Sleep screen", keys: ["⌥L"], spokenKeys: "Option + L")
+            shortcutRow("Brightness up", keys: ["⌥→"], spokenKeys: "Option + Right Arrow")
+            shortcutRow("Brightness down", keys: ["⌥←"], spokenKeys: "Option + Left Arrow")
         }
         Section("Audio & media") {
-            shortcutRow("Volume up", "⌥↑")
-            shortcutRow("Volume down", "⌥↓")
-            shortcutRow("Mute", "⌥M")
-            shortcutRow("Play/pause", "⌥P")
+            shortcutRow("Volume up", keys: ["⌥↑"], spokenKeys: "Option + Up Arrow")
+            shortcutRow("Volume down", keys: ["⌥↓"], spokenKeys: "Option + Down Arrow")
+            shortcutRow("Mute", keys: ["⌥M"], spokenKeys: "Option + M")
+            shortcutRow("Play/pause", keys: ["⌥P"], spokenKeys: "Option + P")
         }
     }
 
@@ -311,16 +361,23 @@ struct SettingsView: View {
         }
     }
 
-    private func shortcutRow(_ title: LocalizedStringKey, _ keys: String) -> some View {
+    private func shortcutRow(_ title: LocalizedStringKey, keys: [String], spokenKeys: String) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text(verbatim: keys)
-                .font(.system(.callout, design: .rounded, weight: .medium))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+            HStack(spacing: 4) {
+                ForEach(keys, id: \.self) { key in
+                    KeycapBadge(
+                        text: key,
+                        font: .system(.callout, design: .rounded, weight: .medium),
+                        horizontalPadding: 7,
+                        verticalPadding: 2
+                    )
+                }
+            }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: spokenKeys))
     }
 
     private var phoneSection: some View {
@@ -332,10 +389,7 @@ struct SettingsView: View {
             } else {
                 ForEach(options) { option in
                     Button {
-                        if let phone = model.choosePhone(option.id) {
-                            detectedPhoneToConfirm = phone
-                            confirmingDetectedPhone = true
-                        }
+                        _ = model.requestPhoneSelection(option.id)
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "iphone")
@@ -350,14 +404,31 @@ struct SettingsView: View {
                             Spacer(minLength: 8)
                             if option.isSelected {
                                 Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(
+                                        controlActiveState == .inactive ? Color.secondary : Color.accentColor
+                                    )
                                     .accessibilityHidden(true)
                             }
                         }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
                         .frame(minHeight: 28)
+                        .background(
+                            hoveredPhoneID == option.id
+                                ? Color.primary.opacity(0.05)
+                                : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6)
+                        )
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredPhoneID = option.id
+                        } else if hoveredPhoneID == option.id {
+                            hoveredPhoneID = nil
+                        }
+                    }
                     .accessibilityAddTraits(option.isSelected ? .isSelected : [])
                 }
             }
@@ -412,6 +483,17 @@ struct SettingsView: View {
         }
     }
 
+    private var deferredWifiValidationError: String? {
+        guard showingManualWifi else { return nil }
+        if wifiSubmitAttempted || touchedWifiIP, let ipError = model.wirelessIPError {
+            return ipError
+        }
+        if wifiSubmitAttempted || touchedWifiPort, let portError = model.wirelessPortError {
+            return portError
+        }
+        return nil
+    }
+
     private var wirelessSection: some View {
         Section("Wi-Fi") {
             VStack(alignment: .leading, spacing: 8) {
@@ -425,33 +507,21 @@ struct SettingsView: View {
                         }
                     }
                 ))
-                Button {
-                    showingManualWifi.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: showingManualWifi ? "chevron.down" : "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 12)
-                            .accessibilityHidden(true)
-                        Text("Manual Wi-Fi")
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 32)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(showingManualWifi ? Text("Expanded") : Text("Collapsed"))
-
-                if showingManualWifi {
+                DisclosureGroup("Manual Wi-Fi", isExpanded: $showingManualWifi) {
                     manualWifiFields
-                        .padding(.bottom, 8)
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
                 }
 
-                if let error = model.wirelessErrorMessage ?? (showingManualWifi ? model.wirelessInputError : nil) {
+                if let error = model.wirelessErrorMessage ?? deferredWifiValidationError {
                     VStack(alignment: .leading, spacing: 4) {
-                        Label(error, systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.red)
+                        Label {
+                            Text(verbatim: error)
+                                .foregroundStyle(.primary)
+                        } icon: {
+                            Image(systemName: "exclamationmark.circle")
+                                .foregroundStyle(.red)
+                        }
                         if model.wirelessErrorMessage != nil, let detail = model.wirelessErrorDetails {
                             Text("ADB details")
                                 .foregroundStyle(.secondary)
@@ -482,33 +552,37 @@ struct SettingsView: View {
         }
     }
 
+    private func submitManualWifi() {
+        wifiSubmitAttempted = true
+        touchedWifiIP = true
+        touchedWifiPort = true
+        guard model.canConnectWireless else { return }
+        model.connectWireless()
+    }
+
     private var manualWifiFields: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .bottom, spacing: 8) {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("IP Address").font(.callout)
                     TextField("IP Address", text: $model.wirelessIP, prompt: Text(verbatim: "192.168.1.75"))
                         .labelsHidden()
-                        .accessibilityLabel("IP Address")
+                        .focused($focusedWifiField, equals: .ip)
                 }
                 .frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Port").font(.callout)
                     TextField("Port", text: $model.wirelessPort)
                         .labelsHidden()
-                        .accessibilityLabel("Port")
+                        .focused($focusedWifiField, equals: .port)
                 }
                 .frame(width: 80)
-                Button("Connect") { model.connectWireless() }
-                    .disabled(!model.canConnectWireless)
+                Button("Connect") { submitManualWifi() }
+                    .disabled(!model.canSubmitWireless)
             }
             .textFieldStyle(.roundedBorder)
             .disabled(model.isOperatingWireless)
-            .onSubmit {
-                if model.canConnectWireless {
-                    model.connectWireless()
-                }
-            }
+            .onSubmit { submitManualWifi() }
 
             Text(
                 "Use the same Wi-Fi network. Enable automatic preparation over USB, or pair the phone outside DeskAcross."

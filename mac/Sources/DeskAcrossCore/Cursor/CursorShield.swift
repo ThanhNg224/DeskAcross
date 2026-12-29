@@ -12,7 +12,8 @@ final class CursorShield: @unchecked Sendable {
     private let keyboard: KeyboardStateBox
     private var window: NSWindow? // touched on the main thread only
     private var composer: ComposerView?
-    private var preview: NSTextField? // shows the word an input method is composing
+    private var previewPill: PreviewPillView? // shows the word an input method is composing
+    private var preview: NSTextField?
     private var observers: [NSObjectProtocol] = []
     private var previousApp: NSRunningApplication?
     private var textHandler: (@Sendable (String) -> Void)?
@@ -130,22 +131,28 @@ final class CursorShield: @unchecked Sendable {
         }
         guard let content = window.contentView else { return }
 
+        let previewPill = PreviewPillView()
+        previewPill.isHidden = true
+        content.addSubview(previewPill)
+        self.previewPill = previewPill
+
         let preview = NSTextField(labelWithString: "")
-        preview.font = .systemFont(ofSize: 24)
-        preview.textColor = .white
-        preview.drawsBackground = true
-        preview.backgroundColor = NSColor.black.withAlphaComponent(0.75)
-        preview.isHidden = true
-        content.addSubview(preview)
+        preview.font = .systemFont(ofSize: 24, weight: .medium)
+        preview.textColor = .labelColor
+        preview.drawsBackground = false
+        preview.isBezeled = false
+        preview.lineBreakMode = .byTruncatingHead
+        previewPill.addSubview(preview)
         self.preview = preview
 
         let composer = ComposerView(keyboard: keyboard)
         composer.onText = textHandler
         composer.onCommand = commandHandler
         composer.onMarkedText = { [weak self] text in self?.showPreview(text) }
-        composer.anchor = { [weak window, weak preview] in
-            guard let window, let preview else { return .zero }
-            return window.convertToScreen(preview.frame)
+        composer.anchor = { [weak window, weak previewPill] in
+            guard let window, let previewPill else { return .zero }
+            let windowRect = previewPill.convert(previewPill.bounds, to: nil)
+            return window.convertToScreen(windowRect)
         }
         content.addSubview(composer)
         self.composer = composer
@@ -177,8 +184,9 @@ final class CursorShield: @unchecked Sendable {
         observers = []
         keyboard.update { $0 = KeyboardState() }
         composer?.removeFromSuperview()
-        preview?.removeFromSuperview()
+        previewPill?.removeFromSuperview()
         composer = nil
+        previewPill = nil
         preview = nil
     }
 
@@ -195,12 +203,59 @@ final class CursorShield: @unchecked Sendable {
     }
 
     func showPreview(_ text: String) {
-        guard let preview, let content = window?.contentView else { return }
-        preview.isHidden = text.isEmpty
+        guard let previewPill, let preview, let content = window?.contentView else { return }
+        previewPill.isHidden = text.isEmpty
         guard !text.isEmpty else { return }
-        preview.stringValue = " \(text) "
-        preview.sizeToFit()
-        preview.setFrameOrigin(NSPoint(x: (content.bounds.width - preview.frame.width) / 2, y: 80))
+        let horizontalInset: CGFloat = 14
+        let verticalInset: CGFloat = 7
+        preview.stringValue = text
+        let naturalSize = preview.fittingSize
+        let maxPillWidth = max(120, content.bounds.width - 48)
+        let textWidth = min(naturalSize.width, max(60, maxPillWidth - horizontalInset * 2))
+        let textHeight = ceil(naturalSize.height)
+        let pillWidth = textWidth + horizontalInset * 2
+        let pillHeight = textHeight + verticalInset * 2
+        let originX = (content.bounds.width - pillWidth) / 2
+        let originY = min(max(80, 24), max(24, content.bounds.height - pillHeight - 24))
+        previewPill.frame = NSRect(x: originX, y: originY, width: pillWidth, height: pillHeight)
+        preview.frame = NSRect(x: horizontalInset, y: verticalInset, width: textWidth, height: textHeight)
+    }
+}
+
+private final class PreviewPillView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        wantsLayer = true
+    }
+
+    override var wantsUpdateLayer: Bool {
+        true
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer.cornerRadius = 10
+            layer.masksToBounds = true
+            layer.borderWidth = 1
+            if isDark {
+                layer.backgroundColor = NSColor(srgbRed: 0.13, green: 0.13, blue: 0.15, alpha: 0.94).cgColor
+                layer.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+            } else {
+                layer.backgroundColor = NSColor(srgbRed: 0.97, green: 0.97, blue: 0.98, alpha: 0.95).cgColor
+                layer.borderColor = NSColor.black.withAlphaComponent(0.12).cgColor
+            }
+        }
     }
 }
 

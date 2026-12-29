@@ -15,7 +15,7 @@ extension AppModel.Phase {
         case .paused: "pause.circle.fill"
         case .searching: "magnifyingglass.circle.fill"
         case .connected: "checkmark.circle.fill"
-        case .controlling: "cursorarrow.circle.fill"
+        case .controlling: "cursorarrow.rays"
         }
     }
 }
@@ -23,10 +23,10 @@ extension AppModel.Phase {
 /// Live phone status and control in the Settings window.
 struct StatusHeader: View {
     @Bindable var model: AppModel
-    let showsMirrorControls: Bool
+    let showsControlsRow: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 16) {
                 PhoneStatus(model: model)
                 Toggle("Enable control", isOn: $model.isEnabled)
@@ -34,31 +34,30 @@ struct StatusHeader: View {
                     .fixedSize()
             }
 
-            if showsMirrorControls {
+            if showsControlsRow {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) {
-                        MirrorControls(model: model)
+                        MirrorControls(model: model, showsHints: false)
                         Spacer(minLength: 12)
                         ReleaseShortcut()
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        MirrorControls(model: model)
+                        MirrorControls(model: model, showsHints: false)
                         ReleaseShortcut()
                     }
                 }
-            } else {
-                ReleaseShortcut()
             }
         }
         .padding(.horizontal, 24)
-        .padding(.vertical, 14)
-        .background(.background)
+        .padding(.vertical, 12)
+        .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
     }
 }
 
 /// Shared status presentation for the window and menu bar.
 struct PhoneStatus: View {
+    @Environment(\.colorScheme) private var colorScheme
     let model: AppModel
 
     var body: some View {
@@ -67,7 +66,10 @@ struct PhoneStatus: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(model.phase.color)
                 .frame(width: 38, height: 38)
-                .background(model.phase.color.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                .background(
+                    model.phase.color.opacity(colorScheme == .dark ? 0.18 : 0.10),
+                    in: RoundedRectangle(cornerRadius: 10)
+                )
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 if let phone = model.activePhone ?? model.pendingPhone ?? model.selectedPhone {
@@ -102,23 +104,37 @@ struct PhoneStatus: View {
     }
 }
 
+struct KeycapBadge: View {
+    let text: String
+    var font: Font = .system(.caption, design: .rounded, weight: .medium)
+    var horizontalPadding: CGFloat = 6
+    var verticalPadding: CGFloat = 2
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(font)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+            .overlay {
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+    }
+}
+
 struct ReleaseShortcut: View {
     var body: some View {
         HStack(spacing: 5) {
             Text("Return pointer to Mac")
                 .foregroundStyle(.secondary)
-            Text(verbatim: "Control")
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
-            Text(verbatim: "Esc")
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+            KeycapBadge(text: "Control")
+            KeycapBadge(text: "Esc")
         }
         .font(.caption)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Return pointer to Mac: Control + Escape")
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 
